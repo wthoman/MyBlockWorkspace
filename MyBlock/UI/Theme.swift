@@ -1,9 +1,9 @@
 // All visual tokens live here. Views must not hard-code colors, fonts or spacing.
 //
-// Direction: Swiss / Olympic-poster graphic design. White ground, navy type, the style-board
-// colors used as flat blocks (track red, sun yellow, sky blue). Titles in Archivo Expanded,
-// body in Roboto. Sentence case, a strict grid,
-// hairline rules instead of boxes, square corners, no outlines or fake shadows.
+// Direction: athletic, night-stadium. Deep navy grounds, one track orange for the primary
+// action and highlights, a soft blue as the second data color. Headlines in heavy condensed
+// italic caps (Barlow Condensed), body in Roboto. Light grey pages with white rounded cards,
+// pill buttons, small tracked uppercase labels above content.
 
 import CoreText
 import SwiftUI
@@ -21,42 +21,49 @@ extension Color {
 }
 
 enum Theme {
-    // MARK: Palette (from the style board)
+    // MARK: Palette
     static let white = Color.white
-    /// Ink: type, icons, rules.
+    /// Ink: type, icons, rules on light pages.
     static let navy = Color(hex: 0x0B1B3F)
-    /// Track red: the one primary action, and the running surface.
-    static let red = Color(hex: 0xC9503F)
-    static let redPressed = Color(hex: 0xA63F31)
-    /// Sun yellow: the coaching cue, highlights.
-    static let yellow = Color(hex: 0xF8D86A)
-    /// Sky blue: secondary accent.
-    static let sky = Color(hex: 0x5FA0D9)
-    /// Old-paper cream from the board, used only as an occasional warm band.
-    static let cream = Color(hex: 0xFFF5DD)
-    /// Deeper sky for text and marks on white (the light sky is too pale for type).
-    static let skyDeep = Color(hex: 0x2F6FB0)
-    /// Cool light grey for input fields and secondary buttons.
-    static let tint = Color(hex: 0xEEF1F5)
-
-    /// Section accents cycle through the board colors, like the circles on the style board.
-    static let accents: [Color] = [red, sky, yellow, navy]
+    /// Header bands (Reps, sheets).
+    static let header = Color(hex: 0x1E3563)
+    /// Darkest navy: Train screen, tab bar, camera chrome.
+    static let navyDeep = Color(hex: 0x081330)
+    /// Raised surface on dark grounds (icon discs, panels).
+    static let navyRaised = Color(hex: 0x1A2B55)
+    /// Track orange: the primary action, highlights, set-position data.
+    static let orange = Color(hex: 0xE8673A)
+    static let orangePressed = Color(hex: 0xC9532A)
+    /// Pale orange for older bars in charts.
+    static let orangeSoft = Color(hex: 0xF4B9A0)
+    /// Soft blue: block-clearance data, secondary accent on dark.
+    static let blue = Color(hex: 0x5E82C9)
+    static let blueSoft = Color(hex: 0xB9CBEC)
+    /// Light grey page behind white cards.
+    static let canvas = Color(hex: 0xF1F3F7)
+    /// Input fields and secondary buttons.
+    static let tint = Color(hex: 0xE6EAF1)
 
     // MARK: Roles
-    static let background = white
+    static let background = canvas
+    static let card = white
     static let surface = tint
     static let text = navy
-    static let textMuted = navy.opacity(0.6)
-    static let hairline = navy.opacity(0.12)
-    static let accent = red
+    static let textMuted = navy.opacity(0.58)
+    static let hairline = navy.opacity(0.1)
+    static let accent = orange
     static let accentText = white
-    /// Text on dark (camera, video) backgrounds.
+    /// Text on dark (navy, camera, video) backgrounds.
     static let onDark = white
+    static let onDarkMuted = white.opacity(0.7)
+
+    /// Each graded frame keeps one color everywhere (charts, dots, markers).
+    static func color(for kind: FrameKind) -> Color { kind == .set ? orange : blue }
 
     // MARK: Grades. Each also has its own icon, so color is never the only signal.
-    static let gradeGood = Color(hex: 0x2F6FB0)
-    static let gradeNear = Color(hex: 0xD9A21F)
-    static let gradeOff = red
+    static let gradeGood = Color(hex: 0x2E5AAC)
+    static let gradeNear = Color(hex: 0xE0A21B)
+    static let gradeOff = Color(hex: 0xD64545)
     static let gradeUnknown = navy.opacity(0.35)
 
     enum Space {
@@ -71,8 +78,9 @@ enum Theme {
     }
 
     enum Radius {
-        static let sm: CGFloat = 2
-        static let md: CGFloat = 4
+        static let sm: CGFloat = 6
+        static let md: CGFloat = 10
+        static let card: CGFloat = 14
     }
 
     /// Minimum touch target.
@@ -81,19 +89,19 @@ enum Theme {
     // MARK: Type
 
     enum Fonts {
-        /// Archivo Expanded: a wide, heavy grotesque with lowercase, close to Horizon.
-        /// Bundled from Google Fonts (SIL Open Font License).
-        enum TitleWeight: String {
-            case black = "ArchivoExpanded-Black"
-            case extraBold = "ArchivoExpanded-ExtraBold"
+        /// Barlow Condensed italic: heavy, slanted, condensed caps for headlines and numbers.
+        /// Bundled from Google Fonts (SIL Open Font License). Views uppercase the text.
+        enum DisplayWeight: String {
+            case black = "BarlowCondensed-BlackItalic"
+            case extraBold = "BarlowCondensed-ExtraBoldItalic"
         }
 
-        static func title(_ size: CGFloat, relativeTo style: Font.TextStyle = .title, weight: TitleWeight = .black) -> Font {
+        static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .title, weight: DisplayWeight = .black) -> Font {
             .custom(weight.rawValue, size: size, relativeTo: style)
         }
 
-        /// Fixed-size titles for full-screen start states and illustrations (no Dynamic Type).
-        static func titleFixed(_ size: CGFloat, weight: TitleWeight = .black) -> Font {
+        /// Fixed-size display type for full-screen start states and the Train poster (no Dynamic Type).
+        static func displayFixed(_ size: CGFloat, weight: DisplayWeight = .black) -> Font {
             .custom(weight.rawValue, fixedSize: size)
         }
 
@@ -101,22 +109,31 @@ enum Theme {
             .custom(weight.postScriptName, size: size, relativeTo: style)
         }
 
-        static let display = title(40, relativeTo: .largeTitle)
-        static let screenTitle = title(26, relativeTo: .title)
-        static let sectionTitle = title(17, relativeTo: .headline, weight: .extraBold)
-        /// Big numbers (scores, setting values).
-        static let number = title(22, relativeTo: .title2, weight: .extraBold)
-        static let bigNumber = title(46, relativeTo: .largeTitle)
-        /// Small label above content ("Next rep"), sentence case.
-        static let meta = roboto(.medium, 13, relativeTo: .footnote)
+        /// "YOUR REPS."
+        static let screenTitle = display(44, relativeTo: .largeTitle)
+        /// Sheet titles.
+        static let sheetTitle = display(34, relativeTo: .title)
+        /// "SUNDAY, NOV 29", "MEASUREMENTS".
+        static let sectionTitle = display(19, relativeTo: .headline, weight: .extraBold)
+        /// Big numbers (scores).
+        static let bigNumber = display(54, relativeTo: .largeTitle)
+        /// Medium numbers (setting values, measurement angles).
+        static let number = display(28, relativeTo: .title2, weight: .extraBold)
+        /// "/4" after a big number.
+        static let numberSuffix = display(26, relativeTo: .title2, weight: .extraBold)
+        /// Pill button labels.
+        static let button = display(19, relativeTo: .body, weight: .extraBold)
+        /// Small tracked uppercase label ("REP LOG", "SET POSITION").
+        static let eyebrow = roboto(.bold, 11, relativeTo: .caption2)
 
-        static let heading = roboto(.bold, 17, relativeTo: .headline)
-        static let label = roboto(.medium, 17, relativeTo: .body)
-        static let body = roboto(.regular, 16, relativeTo: .body)
-        static let small = roboto(.regular, 14, relativeTo: .footnote)
-        static let smallBold = roboto(.bold, 14, relativeTo: .footnote)
-        static let button = roboto(.bold, 17, relativeTo: .body)
-        static let cue = roboto(.bold, 22, relativeTo: .title2)
+        static let heading = roboto(.bold, 16, relativeTo: .headline)
+        static let label = roboto(.medium, 16, relativeTo: .body)
+        static let body = roboto(.regular, 15, relativeTo: .body)
+        static let small = roboto(.regular, 13, relativeTo: .footnote)
+        static let smallBold = roboto(.bold, 13, relativeTo: .footnote)
+        /// Plain text buttons ("Done", "Adjust") and tab labels.
+        static let textButton = roboto(.bold, 15, relativeTo: .body)
+        static let cue = roboto(.bold, 21, relativeTo: .title2)
     }
 
     enum RobotoWeight {
@@ -133,16 +150,17 @@ enum Theme {
 
     /// Full-screen tints behind the start states. Text carries the meaning; color supports it.
     enum Stage {
-        static let ready = Color(hex: 0x0B1B3F, opacity: 0.7)
-        static let marks = Color(hex: 0x0B1B3F, opacity: 0.92)
-        static let set = Color(hex: 0xF8D86A)
-        static let go = Color(hex: 0xC9503F)
-        static let done = Color(hex: 0x2F6FB0)
-        static let failed = Color(hex: 0x0B1B3F)
+        static let ready = Color(hex: 0x081330, opacity: 0.72)
+        static let marks = Color(hex: 0x081330, opacity: 0.94)
+        /// Near-white flash: visible from the blocks and unlike every other state.
+        static let set = Color(hex: 0xF1F3F7)
+        static let go = Color(hex: 0xE8673A)
+        static let done = Color(hex: 0x2E5AAC)
+        static let failed = Color(hex: 0x081330)
     }
 }
 
-/// Registers the bundled fonts (Archivo Expanded, Roboto) once at launch.
+/// Registers the bundled fonts (Barlow Condensed, Roboto) once at launch.
 enum FontRegistry {
     static func registerBundledFonts() {
         let urls = ["ttf", "otf"].flatMap { Bundle.main.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
@@ -157,7 +175,7 @@ enum TextStyle {
 
     var font: Font {
         switch self {
-        case .title: Theme.Fonts.screenTitle
+        case .title: Theme.Fonts.sheetTitle
         case .heading: Theme.Fonts.heading
         case .body: Theme.Fonts.body
         case .small: Theme.Fonts.small
@@ -168,6 +186,9 @@ enum TextStyle {
 }
 
 extension View {
+    /// Light system controls (toggles, text fields, disclosure chevrons) on a light page inside the dark window.
+    func lightPage() -> some View { environment(\.colorScheme, .light) }
+
     func textStyle(_ style: TextStyle) -> some View {
         font(style.font).foregroundStyle(style.color)
     }

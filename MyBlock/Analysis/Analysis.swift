@@ -55,7 +55,7 @@ enum Analysis {
         guard let pose, !pose.isEmpty else {
             return specs.map {
                 MetricResult(id: $0.id, label: $0.label, value: nil, grade: .unknown, target: targetText($0),
-                             cue: "Unable to assess: no athlete was found in this frame.", anchor: .leftHip)
+                             cue: "Couldn't measure: no athlete was found in this frame.", anchor: .leftHip)
             }
         }
 
@@ -131,7 +131,7 @@ enum Analysis {
             guard let m = measured[spec.id], m.visible, !m.value.isNaN else {
                 return MetricResult(
                     id: spec.id, label: spec.label, value: nil, grade: .unknown, target: targetText(spec),
-                    cue: "Unable to assess: these joints weren't clearly visible.",
+                    cue: "Couldn't measure: these joints weren't clearly visible.",
                     anchor: measured[spec.id]?.anchor ?? .leftHip
                 )
             }

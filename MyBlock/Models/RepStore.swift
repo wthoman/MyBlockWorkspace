@@ -226,6 +226,7 @@ final class SettingsStore: ObservableObject {
             let clean = settings.sanitized()
             if clean != settings { settings = clean; return }
             if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Self.key) }
+            CuePlayer.shared.voiceEnabled = settings.voiceCommands
         }
     }
 
@@ -237,5 +238,6 @@ final class SettingsStore: ObservableObject {
         } else {
             settings = StartSettings()
         }
+        CuePlayer.shared.voiceEnabled = settings.voiceCommands
     }
 }

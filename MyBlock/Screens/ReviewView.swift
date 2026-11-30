@@ -1,16 +1,12 @@
-// Watch the rep back: play, slow motion, frame steps, skeleton overlay, and markers for the
-// two graded frames. Analysis runs automatically on arrival; "Adjust frame" lets the athlete
-// move a marker when the automatic pick is wrong, and the correction is saved with the rep.
+// Optional: watch the rep back from the feedback screen. Play, slow motion, frame steps, skeleton
+// overlay, and markers for the two graded frames. "Adjust" lets the athlete move a marker when
+// the automatic pick is wrong, and the correction is saved with the rep.
 
 import AVFoundation
 import SwiftUI
 
 @MainActor
 final class ReviewModel: ObservableObject {
-    /// "Set" is graded just before the start signal; the athlete has not reacted yet.
-    static let setOffset = -0.1
-    /// Typical time from the start signal to the front foot leaving the block.
-    static let clearanceOffset = 0.45
     static let rates: [Float] = [1, 0.5, 0.25]
 
     let repID: UUID
@@ -96,14 +92,8 @@ final class ReviewModel: ObservableObject {
         overlayTask?.cancel()
     }
 
-    /// Automatic frame estimate: from the start signal for recorded reps, or a guess in the
-    /// middle of an imported clip (which the athlete is prompted to check).
     func autoTime(_ kind: FrameKind) -> Double {
-        let clamp = { (t: Double) in min(max(0, self.duration - 0.01), max(0, t)) }
-        if let gun = rep.gunTime {
-            return clamp(gun + (kind == .set ? Self.setOffset : Self.clearanceOffset))
-        }
-        return clamp(duration * (kind == .set ? 0.4 : 0.5))
+        RepAnalysis.autoTime(kind, rep: rep, duration: duration)
     }
 
     // MARK: Playback
@@ -158,12 +148,13 @@ final class ReviewModel: ObservableObject {
         }
         overlayPose = nil
         let url = videoURL
+        let hint = rep.frames[.set]?.pose?.center ?? rep.subjectHint
         overlayTask = Task {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled,
                   let image = try? await FrameAnalyzer.image(videoURL: url, time: t, maxSide: 720),
                   !Task.isCancelled else { return }
-            let pose = (try? await FrameAnalyzer.detectPose(in: image)) ?? nil
+            let pose = (try? await FrameAnalyzer.detectPose(in: image, hint: hint)) ?? nil
             guard !Task.isCancelled else { return }
             overlayCache[key] = pose
             overlayPose = pose
@@ -175,18 +166,13 @@ final class ReviewModel: ObservableObject {
     private func analyzeMissing() async {
         let missing = FrameKind.allCases.filter { rep.frames[$0] == nil }
         guard !missing.isEmpty else { return }
-        for kind in missing {
-            analyzing = "Checking \(kind.title.lowercased())…"
-            do {
-                let (frame, _) = try await FrameAnalyzer.analyze(videoURL: videoURL, time: autoTime(kind), kind: kind, adjusted: false)
-                rep.frames[kind] = frame
-            } catch {
-                errorMessage = (error as? AnalysisError)?.errorDescription ?? "Analysis failed. \(error.localizedDescription)"
-                break
-            }
+        analyzing = "Checking \(missing[0].title.lowercased())…"
+        do {
+            if let updated = try await RepAnalysis.analyzeMissing(repID, store: store) { rep = updated }
+        } catch {
+            errorMessage = (error as? AnalysisError)?.errorDescription ?? "Analysis failed. \(error.localizedDescription)"
         }
         analyzing = nil
-        save()
         refreshOverlay()
     }
 
@@ -214,7 +200,8 @@ final class ReviewModel: ObservableObject {
         analyzing = "Checking \(kind.title.lowercased())…"
         defer { analyzing = nil }
         do {
-            let (frame, _) = try await FrameAnalyzer.analyze(videoURL: videoURL, time: time, kind: kind, adjusted: adjusted)
+            let (frame, _) = try await FrameAnalyzer.analyze(videoURL: videoURL, time: time, kind: kind, adjusted: adjusted,
+                                                             hint: RepAnalysis.hint(for: kind, in: rep))
             rep.frames[kind] = frame
             save()
             seek(to: time)
@@ -235,14 +222,11 @@ final class ReviewModel: ObservableObject {
 struct ReviewView: View {
     let onResults: (UUID) -> Void
     let onTryAgain: (UUID) -> Void
-    let onHome: () -> Void
     @StateObject private var model: ReviewModel
 
-    init(repID: UUID, onResults: @escaping (UUID) -> Void, onTryAgain: @escaping (UUID) -> Void,
-         onHome: @escaping () -> Void) {
+    init(repID: UUID, onResults: @escaping (UUID) -> Void, onTryAgain: @escaping (UUID) -> Void) {
         self.onResults = onResults
         self.onTryAgain = onTryAgain
-        self.onHome = onHome
         _model = StateObject(wrappedValue: ReviewModel(repID: repID))
     }
 
@@ -262,7 +246,14 @@ struct ReviewView: View {
                 .frame(width: landscape ? 380 : nil)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(alignment: .top) {
+            VStack(spacing: 0) {
+                Theme.header.frame(height: 120)
+                Theme.canvas
+            }
+            .ignoresSafeArea()
+        }
+        .lightPage()
         .sensoryFeedback(.success, trigger: model.savedCount)
         .task { await model.load() }
         .onDisappear { model.tearDown() }
@@ -278,15 +269,20 @@ struct ReviewView: View {
     private func video(maxVideoHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack {
-                IconButton(systemName: "chevron.left", label: "Home", action: onHome)
+                IconButton(systemName: "chevron.left", label: "Back to feedback", style: .overlay) { onResults(model.repID) }
+                    .padding(.leading, -Theme.Space.md)
+                Text("VIDEO")
+                    .font(Theme.Fonts.sectionTitle)
+                    .foregroundStyle(Theme.white)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(model.rep.date.repLabel).font(Theme.Fonts.smallBold).foregroundStyle(Theme.textMuted)
+                Text(model.rep.date.repLabel).font(Theme.Fonts.smallBold).foregroundStyle(Theme.onDarkMuted)
             }
             .padding(.horizontal, Theme.Space.gutter)
-            .padding(.vertical, Theme.Space.sm)
+            .background(Theme.header)
 
             ZStack {
-                Theme.navy
+                Theme.navyDeep
                 ZStack {
                     PlayerView(player: model.player)
                     if let pose = model.overlayPose, model.showSkeleton, !model.isPlaying {
@@ -301,6 +297,7 @@ struct ReviewView: View {
                 .accessibilityValue(String(format: "%.2f seconds", model.currentTime))
             }
             .frame(height: maxVideoHeight)
+            Rectangle().fill(Theme.orange).frame(height: 3)
         }
     }
 
@@ -339,16 +336,16 @@ struct ReviewView: View {
                 markers
                 if let busy = model.analyzing {
                     HStack(spacing: Theme.Space.md) {
-                        ProgressView().tint(Theme.red)
+                        ProgressView().tint(Theme.orange)
                         Text(busy).textStyle(.body)
                     }
                     .frame(maxWidth: .infinity)
                 }
                 VStack(spacing: Theme.Space.sm) {
-                    MBButton(label: "See results", disabled: !model.rep.isAnalyzed || model.analyzing != nil) {
+                    MBButton(label: "Back to feedback", disabled: model.analyzing != nil) {
                         onResults(model.repID)
                     }
-                    MBButton(label: "Try again", variant: .secondary, arrow: "arrow.counterclockwise") {
+                    MBButton(label: "Try again", variant: .secondary, icon: "arrow.counterclockwise") {
                         onTryAgain(model.rep.sessionID)
                     }
                 }
@@ -367,14 +364,14 @@ struct ReviewView: View {
     /// The two graded frames, each a row you can jump to or adjust.
     private var markers: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Checked frames").font(Theme.Fonts.sectionTitle).foregroundStyle(Theme.text)
-                .padding(.bottom, Theme.Space.sm)
-            Rule(color: Theme.navy)
+            SectionHeading(title: "Checked frames")
+                .padding(.bottom, Theme.Space.md)
             if model.rep.source == .imported {
                 Text("Imported clip: these frames are a first guess. Check them with Adjust.")
                     .textStyle(.small)
                     .padding(.bottom, Theme.Space.sm)
             }
+            VStack(spacing: 0) {
             ForEach(FrameKind.allCases) { kind in
                 HStack(spacing: Theme.Space.md) {
                     Button { model.seek(to: model.rep.frames[kind]?.time ?? model.autoTime(kind)) } label: {
@@ -399,15 +396,18 @@ struct ReviewView: View {
                     .buttonStyle(PressFade())
                     .accessibilityHint("Jumps to this frame")
                     Button("Adjust") { model.beginAdjust(kind) }
-                        .font(Theme.Fonts.button)
-                        .foregroundStyle(Theme.red)
+                        .font(Theme.Fonts.textButton)
+                        .foregroundStyle(Theme.orange)
                         .frame(minWidth: Theme.minTouch, minHeight: Theme.minTouch)
                         .disabled(model.analyzing != nil || model.duration == 0)
                         .accessibilityLabel("Adjust \(kind.title.lowercased()) frame")
                 }
                 .padding(.vertical, Theme.Space.xs)
-                .overlay(alignment: .bottom) { Rule() }
+                .overlay(alignment: .bottom) { if kind == .set { Rule() } }
             }
+            }
+            .padding(.horizontal, Theme.Space.lg)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         }
     }
 
@@ -421,7 +421,7 @@ struct ReviewView: View {
         VStack(alignment: .leading, spacing: Theme.Space.md) {
             HStack(spacing: Theme.Space.md) {
                 MarkerGlyph(kind: kind, size: 30)
-                Text("Adjust \(kind.title.lowercased())").font(Theme.Fonts.sectionTitle).foregroundStyle(Theme.text)
+                Text("Adjust \(kind.title.lowercased())".uppercased()).font(Theme.Fonts.sectionTitle).foregroundStyle(Theme.text)
             }
             Text(kind == .set
                  ? "Step to the last still frame in set, just before you move."
@@ -445,11 +445,10 @@ struct ReviewView: View {
                 MBButton(label: "Cancel", variant: .ghost, fill: false, compact: true, arrow: nil) { model.adjusting = nil }
             }
         }
-        .padding(.top, Theme.Space.md)
-        .overlay(alignment: .top) { Rule(color: Theme.navy) }
+        .card()
     }
 
-    /// Transport control: plain glyph; play is a solid navy disc, active toggles turn red.
+    /// Transport control: plain glyph; play is a solid navy disc, active toggles turn orange.
     private func transportKey(_ icon: String?, text: String? = nil, label: String, active: Bool = false, wide: Bool = false,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -460,7 +459,7 @@ struct ReviewView: View {
                     Text(text ?? "").font(Theme.Fonts.roboto(.bold, 17, relativeTo: .body)).monospacedDigit()
                 }
             }
-            .foregroundStyle(wide ? Theme.white : (active ? Theme.red : Theme.navy))
+            .foregroundStyle(wide ? Theme.white : (active ? Theme.orange : Theme.navy))
             .frame(width: wide ? 56 : nil, height: wide ? 56 : Theme.minTouch)
             .frame(maxWidth: wide ? nil : .infinity)
             .background { if wide { Circle().fill(Theme.navy) } }
@@ -519,7 +518,7 @@ struct MarkerGlyph: View {
     let kind: FrameKind
     var size: CGFloat = 22
     var body: some View {
-        LaneBadge(text: kind == .set ? "S" : "C", size: size, fill: kind == .set ? Theme.red : Theme.sky)
+        LaneBadge(text: kind == .set ? "S" : "C", size: size, fill: Theme.color(for: kind))
     }
 }
 

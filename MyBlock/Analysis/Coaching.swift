@@ -1,6 +1,6 @@
 // Picks the one thing to work on next and summarises how much of a frame could be assessed.
 // Pure functions only. Missing joints never count against the athlete: they are reported
-// as "Unable to assess", not as a low grade.
+// as "Couldn't measure", not as a low grade.
 
 import Foundation
 
@@ -19,9 +19,9 @@ struct FrameSummary: Equatable {
     /// Some measurements could be taken, but not all.
     var isPartial: Bool { assessed > 0 && assessed < total }
 
-    /// "4 of 6 in guide range", or "Unable to assess".
+    /// "4 of 6 checks look good", or "Couldn't measure".
     var headline: String {
-        canAssess ? "\(inRange) of \(assessed) in guide range" : "Unable to assess"
+        canAssess ? "\(inRange) of \(assessed) checks look good" : "Couldn't measure"
     }
 
     /// Short line about analysis confidence, nil when everything was measured.
@@ -61,6 +61,41 @@ enum Coaching {
         }
         return MainCue(text: "Everything measured was inside the guide ranges. Keep this setup and repeat it.",
                        kind: nil, metric: nil)
+    }
+
+    /// A plain-language next step to show beside one score, for athletes who don't know what to do
+    /// with "3/4": the action from the biggest issue in that frame, or what to keep doing.
+    static func nextStep(for metrics: [MetricResult]) -> String {
+        guard metrics.contains(where: \.isAssessed) else {
+            return "Film side-on with your whole body in view so this can be checked."
+        }
+        for grade in [Grade.red, .yellow] {
+            if let m = metrics.first(where: { $0.grade == grade }) { return action(from: m.cue) }
+        }
+        return "Everything checked looks good. Keep this setup."
+    }
+
+    /// Cues read "What we saw. What to do." Beside a score only the second part is needed.
+    static func action(from cue: String) -> String {
+        let parts = cue.components(separatedBy: ". ")
+        guard parts.count > 1, let last = parts.last, !last.isEmpty else { return cue }
+        return last.hasSuffix(".") ? last : last + "."
+    }
+
+    /// Plain caption for the frame shown on the feedback screen: what moment it is, in words.
+    /// The precise timing (with its ± uncertainty) stays on the optional video screen.
+    static func frameCaption(kind: FrameKind, time: Double, gunTime: Double?, adjusted: Bool) -> String {
+        let moment: String
+        if let gunTime {
+            let d = abs(time - gunTime)
+            let seconds = String(format: "%.2f", d)
+            moment = kind == .set
+                ? (time <= gunTime ? "Your set position, \(seconds) s before the gun" : "Your set position, just after the gun")
+                : "As your front foot left the block, \(seconds) s after the gun"
+        } else {
+            moment = kind == .set ? "Your set position" : "As your front foot left the block"
+        }
+        return adjusted ? "\(moment). You picked this frame." : "\(moment)."
     }
 
     /// "0.10 s before the start · ±0.05 s" label for a frame time, or nil without a start time.

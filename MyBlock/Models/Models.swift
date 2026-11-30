@@ -76,13 +76,16 @@ enum StartSound: String, Codable, CaseIterable, Identifiable {
 /// Everything the athlete can tune. Stored in UserDefaults by `SettingsStore`.
 struct StartSettings: Equatable, Codable {
     /// Seconds between tapping Start and the end of the "get ready" countdown (time to walk to the blocks).
-    var prepSeconds: Double = 15
+    /// Testers read a long countdown as the start itself, so it's kept short.
+    var prepSeconds: Double = 7
     /// Seconds between the marks tone and the set tone (time to settle into the blocks).
     var marksSeconds: Double = 12
     /// Shortest and longest hold between the end of the set tone and the start signal, seconds.
     var holdMinSeconds: Double = 1.8
     var holdMaxSeconds: Double = 2.8
     var startSound: StartSound = .gun
+    /// Spoken "On your marks" and "Set" (and "Walk to your blocks", "Done"). Off plays tones instead.
+    var voiceCommands = true
     /// Seconds recorded after the start signal (clearance and first steps).
     var postGunSeconds: Double = 3
     /// Large full-screen state text ("SET", "GO") over the camera preview.
@@ -91,6 +94,12 @@ struct StartSettings: Equatable, Codable {
     var repeatEnabled = false
     var repeatCount = 3
     var restSeconds: Double = 90
+    /// Bumped when a default changes in a way saved settings should pick up.
+    var version = StartSettings.currentVersion
+
+    static let currentVersion = 2
+    /// The default get-ready time before version 2.
+    static let legacyPrepDefault: Double = 15
 
     static let prepRange: ClosedRange<Double> = 5...60
     static let marksRange: ClosedRange<Double> = 5...30
@@ -117,6 +126,12 @@ struct StartSettings: Equatable, Codable {
         repeatEnabled = try c.decodeIfPresent(Bool.self, forKey: .repeatEnabled) ?? d.repeatEnabled
         repeatCount = try c.decodeIfPresent(Int.self, forKey: .repeatCount) ?? d.repeatCount
         restSeconds = try c.decodeIfPresent(Double.self, forKey: .restSeconds) ?? d.restSeconds
+        voiceCommands = try c.decodeIfPresent(Bool.self, forKey: .voiceCommands) ?? d.voiceCommands
+        let savedVersion = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        // Version 1 shipped a 15 s get-ready time. Anyone still on that default moves to the new one;
+        // a value the athlete chose themselves is kept.
+        if savedVersion < 2, prepSeconds == Self.legacyPrepDefault { prepSeconds = d.prepSeconds }
+        version = Self.currentVersion
         self = sanitized()
     }
 

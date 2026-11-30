@@ -183,6 +183,26 @@ final class CameraController: NSObject, ObservableObject, AVCaptureFileOutputRec
         }
     }
 
+    /// Converts a tap on the preview (layer coordinates) to the same spot in the upright recorded
+    /// frame, 0...1 with a top-left origin, or nil if the tap is outside the picture.
+    func subjectPoint(fromPreviewPoint point: CGPoint) -> SubjectPoint? {
+        guard let layer = previewLayer else { return nil }
+        let picture = layer.layerRectConverted(fromMetadataOutputRect: CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard picture.insetBy(dx: -1, dy: -1).contains(point) else { return nil }
+        // Sensor coordinates: unrotated and unmirrored, whatever the preview shows.
+        let sensor = layer.captureDevicePointConverted(fromLayerPoint: point)
+        let angle = Int((rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 90).rounded()) % 360
+        var x = sensor.x, y = sensor.y
+        switch angle {
+        case 90: (x, y) = (1 - sensor.y, sensor.x)
+        case 180: (x, y) = (1 - sensor.x, 1 - sensor.y)
+        case 270: (x, y) = (sensor.y, 1 - sensor.x)
+        default: break
+        }
+        if output.connection(with: .video)?.isVideoMirrored == true { x = 1 - x }
+        return SubjectPoint(x: min(1, max(0, x)), y: min(1, max(0, y)))
+    }
+
     // MARK: Recording
 
     /// Starts recording and returns the host time (`CACurrentMediaTime`) when it began.

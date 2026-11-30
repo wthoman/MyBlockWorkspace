@@ -129,10 +129,12 @@ final class StartSequenceTests: XCTestCase {
 
         XCTAssertTrue(finished)
         XCTAssertEqual(sequence.phase, .complete)
-        // Ticks during the countdown, then ready → marks → set → gun → complete. Nothing between set and gun.
-        let afterCountdown = Array(audio.played.drop { $0 == .tick })
+        // Walk cue and ticks during the countdown, then ready → marks → set → gun → complete. Nothing between set and gun.
+        // "Walk to your blocks" opens the countdown; ticks fill its last seconds.
+        XCTAssertEqual(audio.played.first, .walk)
+        let afterCountdown = Array(audio.played.dropFirst().drop { $0 == .tick })
         XCTAssertEqual(afterCountdown, [.ready, .marks, .set, .gun, .complete])
-        XCTAssertEqual(audio.played.filter { $0 == .tick }.count, 5)
+        XCTAssertEqual(audio.played.filter { $0 == .tick }.count, 4)
 
         // Timeline: countdown 5 s, 1 s gap, marks, 6 s in blocks, set, 0.5 s set tone + 1.8 s hold.
         let tMarks = t0 + 5 + StartSequence.marksGap

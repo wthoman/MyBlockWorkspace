@@ -1,5 +1,5 @@
-// The one controller that runs a start: get-ready countdown, marks tone, set tone,
-// a random hold, the start signal, then automatic stop and save. Screen state, audio and
+// The one controller that runs a start: a short get-ready countdown ("Walk to your blocks"),
+// "On your marks", "Set", a random hold, the start signal, then automatic stop and save. Screen state, audio and
 // recording all follow from `phase`, so nothing can overlap or play twice.
 //
 // Timing: every step is scheduled against a single clock (host time). The start signal is
@@ -179,9 +179,9 @@ final class StartSequence: ObservableObject {
             for rep in 1...repTotal {
                 repIndex = rep
                 if rep == 1 {
-                    try await countdown(seconds: settings.prepSeconds) { .preparing(remaining: $0) }
+                    try await countdown(seconds: settings.prepSeconds, opening: .walk) { .preparing(remaining: $0) }
                 } else {
-                    try await countdown(seconds: settings.restSeconds) { .resting(remaining: $0) }
+                    try await countdown(seconds: settings.restSeconds, opening: .tick) { .resting(remaining: $0) }
                 }
                 let recorded = try await runRep(settings: settings, index: rep)
                 afterGun = nil
@@ -211,16 +211,20 @@ final class StartSequence: ObservableObject {
         }
     }
 
-    /// Counts down whole seconds, ticking at the start and in the last few seconds, then
-    /// plays the "ready" tone that leads into the marks tone.
-    private func countdown(seconds: Double, phase makePhase: (Int) -> Phase) async throws {
+    /// Counts down whole seconds: `opening` at the start ("Walk to your blocks" before the first rep),
+    /// ticks in the last few seconds, then the "ready" tone that leads into "On your marks".
+    private func countdown(seconds: Double, opening: Cue, phase makePhase: (Int) -> Phase) async throws {
         let total = max(1, Int(seconds.rounded()))
         let t0 = clock.now
         for k in 0..<total {
             try await clock.sleep(until: t0 + Double(k))
             let remaining = total - k
             phase = makePhase(remaining)
-            if k == 0 || remaining <= Self.tickSeconds { audio.play(.tick) }
+            if k == 0 {
+                audio.play(opening)
+            } else if remaining <= Self.tickSeconds {
+                audio.play(.tick)
+            }
         }
         try await clock.sleep(until: t0 + Double(total))
         audio.play(.ready)

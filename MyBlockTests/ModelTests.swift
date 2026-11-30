@@ -32,6 +32,21 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(s.repeatEnabled, "repeated reps stay off by default")
     }
 
+    func testOldDefaultGetReadyTimeMovesToTheShorterOne() throws {
+        // Saved by version 1, still on its 15 s default: testers read that as the start itself.
+        let old = #"{"prepSeconds": 15}"#.data(using: .utf8)!
+        let migrated = try JSONDecoder().decode(StartSettings.self, from: old)
+        XCTAssertEqual(migrated.prepSeconds, StartSettings().prepSeconds)
+        XCTAssertEqual(migrated.version, StartSettings.currentVersion)
+        XCTAssertTrue(migrated.voiceCommands, "spoken commands are on for existing athletes too")
+
+        // A version 2 athlete who chose 15 s keeps it.
+        var chosen = StartSettings()
+        chosen.prepSeconds = 15
+        let roundTrip = try JSONDecoder().decode(StartSettings.self, from: JSONEncoder().encode(chosen))
+        XCTAssertEqual(roundTrip.prepSeconds, 15)
+    }
+
     func testDefaultsWorkWithoutOpeningSettings() {
         let s = StartSettings()
         XCTAssertEqual(s, s.sanitized())
@@ -156,15 +171,22 @@ final class CoachingTests: XCTestCase {
 
     func testSummaryDoesNotPenaliseMissingJoints() {
         let s = FrameSummary(metrics: [metric(.frontKnee, .green), metric(.rearKnee, .unknown), metric(.frontHip, .red)])
-        XCTAssertEqual(s.headline, "1 of 2 in guide range")
+        XCTAssertEqual(s.headline, "1 of 2 checks look good")
         XCTAssertNotNil(s.confidenceNote)
-        XCTAssertEqual(FrameSummary(metrics: [metric(.frontKnee, .unknown)]).headline, "Unable to assess")
+        XCTAssertEqual(FrameSummary(metrics: [metric(.frontKnee, .unknown)]).headline, "Couldn't measure")
     }
 
     func testRelativeTimeShowsUncertainty() {
         XCTAssertEqual(Coaching.relativeTimeText(time: 2.0, gunTime: 2.1, uncertainty: 0.05),
                        "0.10 s before the start · ±0.05 s")
         XCTAssertNil(Coaching.relativeTimeText(time: 2.0, gunTime: nil, uncertainty: nil))
+
+        // The feedback screen says which moment it is in words; the ± detail stays on the video screen.
+        XCTAssertEqual(Coaching.frameCaption(kind: .set, time: 2.0, gunTime: 2.1, adjusted: false),
+                       "Your set position, 0.10 s before the gun.")
+        XCTAssertEqual(Coaching.frameCaption(kind: .clearance, time: 2.55, gunTime: 2.1, adjusted: true),
+                       "As your front foot left the block, 0.45 s after the gun. You picked this frame.")
+        XCTAssertEqual(Coaching.frameCaption(kind: .set, time: 1.0, gunTime: nil, adjusted: false), "Your set position.")
     }
 
     func testMissingJointsAreUnableToAssessNotRed() {
@@ -173,7 +195,7 @@ final class CoachingTests: XCTestCase {
                           .rightHip: Landmark(x: 0.42, y: 0.5, confidence: 0.9)]
         let metrics = Analysis.analyzeFrame(kind: .set, pose: pose, width: 1920, height: 1080)
         XCTAssertTrue(metrics.allSatisfy { $0.grade == .unknown })
-        XCTAssertTrue(metrics.allSatisfy { $0.cue.hasPrefix("Unable to assess") })
+        XCTAssertTrue(metrics.allSatisfy { $0.cue.hasPrefix("Couldn't measure") })
     }
 }
 

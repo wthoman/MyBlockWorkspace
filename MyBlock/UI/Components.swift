@@ -1,15 +1,19 @@
-// Shared pieces. Flat color, square corners, hairline rules, sentence case. No outlines,
-// no drop shadows, no pills.
+// Shared pieces: pill buttons with condensed italic caps, white rounded cards on a grey page,
+// navy header bands with an orange underline, small tracked uppercase labels.
 
 import SwiftUI
 
 enum ButtonVariant {
-    /// Track red bar with an arrow. One per screen.
+    /// Orange pill. One per screen.
     case primary
-    /// Light grey bar with an arrow.
+    /// Navy pill (empty states, light pages where orange is already used).
+    case dark
+    /// Light grey pill with navy text.
     case secondary
-    /// Red text with an arrow, for quiet actions.
+    /// Orange text, no fill, for quiet actions.
     case ghost
+    /// Raised navy pill for dark grounds.
+    case onDark
 }
 
 private struct PressedKey: EnvironmentKey { static let defaultValue = false }
@@ -36,7 +40,6 @@ struct PressFade: ButtonStyle {
 }
 
 /// The look of a button, usable as the label of other controls (PhotosPicker, ShareLink).
-/// Text sits left, an arrow sits right: it reads as a direction, like a sign.
 struct ButtonLabel: View {
     let label: String
     var variant: ButtonVariant = .primary
@@ -44,33 +47,35 @@ struct ButtonLabel: View {
     var compact = false
     var icon: String?
     /// Trailing glyph; nil hides it.
-    var arrow: String? = "arrow.right"
-    /// Text color for `.ghost` (red on white; sky on navy).
-    var ghostColor: Color = Theme.red
+    var arrow: String?
+    /// Text color for `.ghost`.
+    var ghostColor: Color = Theme.orange
     @Environment(\.isPressed) private var pressed
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         HStack(spacing: Theme.Space.sm) {
-            if let icon { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
-            Text(label)
+            if let icon { Image(systemName: icon).font(.system(size: 15, weight: .bold)) }
+            Text(label.uppercased())
                 .font(Theme.Fonts.button)
+                .tracking(0.3)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            if fill { Spacer(minLength: Theme.Space.sm) }
-            if let arrow { Image(systemName: arrow).font(.system(size: 16, weight: .semibold)) }
+            if let arrow { Image(systemName: arrow).font(.system(size: 15, weight: .bold)) }
         }
         .foregroundStyle(foreground)
-        .padding(.horizontal, variant == .ghost ? 0 : Theme.Space.lg + 2)
-        .frame(maxWidth: fill ? .infinity : nil, minHeight: compact ? Theme.minTouch : 60)
-        .background(background, in: RoundedRectangle(cornerRadius: Theme.Radius.sm))
+        .padding(.horizontal, variant == .ghost ? 0 : Theme.Space.xl)
+        .frame(maxWidth: fill ? .infinity : nil, minHeight: compact ? Theme.minTouch : 54)
+        .background(background, in: Capsule())
+        .scaleEffect(pressed && variant != .ghost ? 0.98 : 1)
+        .animation(.easeOut(duration: 0.12), value: pressed)
         .opacity(enabled ? 1 : 0.4)
-        .contentShape(Rectangle())
+        .contentShape(Capsule())
     }
 
     private var foreground: Color {
         switch variant {
-        case .primary: Theme.accentText
+        case .primary, .dark, .onDark: Theme.white
         case .secondary: Theme.text
         case .ghost: ghostColor.opacity(pressed ? 0.6 : 1)
         }
@@ -78,8 +83,10 @@ struct ButtonLabel: View {
 
     private var background: Color {
         switch variant {
-        case .primary: pressed ? Theme.redPressed : Theme.red
+        case .primary: pressed ? Theme.orangePressed : Theme.orange
+        case .dark: pressed ? Theme.header : Theme.navy
         case .secondary: pressed ? Theme.hairline : Theme.tint
+        case .onDark: pressed ? Theme.header : Theme.navyRaised
         case .ghost: .clear
         }
     }
@@ -91,7 +98,7 @@ struct MBButton: View {
     var fill = true
     var compact = false
     var icon: String?
-    var arrow: String? = "arrow.right"
+    var arrow: String?
     var disabled = false
     let action: () -> Void
 
@@ -104,20 +111,30 @@ struct MBButton: View {
     }
 }
 
-/// Bare glyph button for small, optional actions (settings, help, flip camera).
+/// Glyph button for small, optional actions (settings, help, flip camera).
 struct IconButton: View {
+    enum Style {
+        /// Navy glyph on a light page.
+        case plain
+        /// White glyph with a soft shadow, over the camera or video.
+        case overlay
+        /// White glyph in a raised navy disc, on dark grounds.
+        case disc
+    }
+
     let systemName: String
     let label: String
-    /// Over the camera or video: white glyph with a soft shadow for legibility.
-    var onDark = false
+    var style: Style = .plain
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(onDark ? Theme.onDark : Theme.text)
-                .shadow(color: onDark ? .black.opacity(0.45) : .clear, radius: 3)
+                .font(.system(size: style == .disc ? 15 : 19, weight: .semibold))
+                .foregroundStyle(style == .plain ? Theme.text : Theme.onDark)
+                .shadow(color: style == .overlay ? .black.opacity(0.45) : .clear, radius: 3)
+                .frame(width: 36, height: 36)
+                .background { if style == .disc { Circle().fill(Theme.navyRaised) } }
                 .frame(width: Theme.minTouch, height: Theme.minTouch)
                 .contentShape(Rectangle())
         }
@@ -134,30 +151,142 @@ struct LaneBadge: View {
 
     var body: some View {
         Text(text)
-            .font(Theme.Fonts.roboto(.black, size * 0.46, relativeTo: .caption))
-            .foregroundStyle([Theme.yellow, Theme.sky, Theme.tint].contains(fill) ? Theme.navy : Theme.white)
+            .font(Theme.Fonts.displayFixed(size * 0.58, weight: .black))
+            .foregroundStyle(Theme.white)
             .frame(width: size, height: size)
             .background(Circle().fill(fill))
             .accessibilityHidden(true)
     }
 }
 
-/// Small sentence-case label above a group of content.
-struct SectionLabel: View {
+/// Small tracked uppercase label above a group of content ("REP LOG", "SET POSITION").
+struct Eyebrow: View {
     let text: String
     var color: Color = Theme.textMuted
+    /// Optional colored dot before the text (data series).
+    var dot: Color?
+
     var body: some View {
-        Text(text)
-            .font(Theme.Fonts.meta)
-            .foregroundStyle(color)
+        HStack(spacing: 6) {
+            if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
+            Text(text.uppercased())
+                .font(Theme.Fonts.eyebrow)
+                .tracking(1.1)
+                .foregroundStyle(color)
+        }
+    }
+}
+
+/// A headline in condensed italic caps with its last part in orange: "YOUR **REPS.**"
+struct TwoToneTitle: View {
+    let lead: String
+    let accent: String
+    var font: Font = Theme.Fonts.screenTitle
+    var color: Color = Theme.white
+
+    var body: some View {
+        (Text(lead.uppercased() + (lead.isEmpty ? "" : " ")).foregroundColor(color)
+            + Text(accent.uppercased()).foregroundColor(Theme.orange))
+            .font(font)
+            .lineLimit(2)
+            .minimumScaleFactor(0.6)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Navy band at the top of Reps and the sheets: eyebrow, two-tone title, subtitle, and an
+/// orange underline. `trailing` sits top right (Done).
+struct HeaderBand<Trailing: View>: View {
+    var eyebrow: String?
+    let lead: String
+    let accent: String
+    var subtitle: String?
+    var titleFont: Font = Theme.Fonts.screenTitle
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top) {
+                if let eyebrow { Eyebrow(text: eyebrow, color: Theme.onDark) }
+                Spacer()
+                trailing()
+            }
+            .frame(minHeight: 20)
+            TwoToneTitle(lead: lead, accent: accent, font: titleFont)
+            if let subtitle {
+                Text(subtitle)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.onDarkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, Theme.Space.gutter)
+        .padding(.top, Theme.Space.lg)
+        .padding(.bottom, Theme.Space.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.header.ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.orange).frame(height: 3) }
+    }
+}
+
+extension HeaderBand where Trailing == EmptyView {
+    init(eyebrow: String? = nil, lead: String, accent: String, subtitle: String? = nil,
+         titleFont: Font = Theme.Fonts.screenTitle) {
+        self.init(eyebrow: eyebrow, lead: lead, accent: accent, subtitle: subtitle, titleFont: titleFont) { EmptyView() }
+    }
+}
+
+/// White "Done" text button for header bands.
+struct DoneButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button("Done", action: action)
+            .font(Theme.Fonts.textButton)
+            .foregroundStyle(Theme.white)
+            .frame(minWidth: Theme.minTouch, minHeight: 32)
+    }
+}
+
+/// White rounded card on the grey page.
+struct CardStyle: ViewModifier {
+    var padding: CGFloat = Theme.Space.lg
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+    }
+}
+
+extension View {
+    func card(padding: CGFloat = Theme.Space.lg) -> some View { modifier(CardStyle(padding: padding)) }
+}
+
+/// Section title in condensed italic caps with an optional count on the right, over a navy rule.
+struct SectionHeading: View {
+    let title: String
+    var trailing: String?
+
+    var body: some View {
+        VStack(spacing: Theme.Space.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title.uppercased())
+                    .font(Theme.Fonts.sectionTitle)
+                    .foregroundStyle(Theme.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let trailing { Eyebrow(text: trailing) }
+            }
+            Rule(color: Theme.navy, height: 1.5)
+        }
     }
 }
 
 /// Full-width hairline.
 struct Rule: View {
     var color: Color = Theme.hairline
-    var body: some View { Rectangle().fill(color).frame(height: 1).accessibilityHidden(true) }
+    var height: CGFloat = 1
+    var body: some View { Rectangle().fill(color).frame(height: height).accessibilityHidden(true) }
 }
 
 /// A labelled value with − and + keys. VoiceOver treats it as one adjustable control.
@@ -169,9 +298,13 @@ struct StepperRow: View {
     let step: Double
     let min: Double
     let max: Double
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: Theme.Space.md) {
+        // Label beside the keys, or above them at the largest text sizes.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.sm))
+                                                  : AnyLayout(HStackLayout(spacing: Theme.Space.md))
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(Theme.Fonts.label).foregroundStyle(Theme.text)
                 if let hint { Text(hint).textStyle(.small).fixedSize(horizontal: false, vertical: true) }
@@ -186,12 +319,12 @@ struct StepperRow: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(width: 60)
+                .frame(width: 56)
                 key("plus") { set(value + step) }.disabled(value >= max)
             }
             .fixedSize()
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, Theme.Space.md)
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -215,41 +348,15 @@ struct StepperRow: View {
     private func key(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(Theme.navy)
-                .frame(width: 36, height: 36)
-                .background(Theme.tint, in: RoundedRectangle(cornerRadius: Theme.Radius.sm))
-                .frame(width: Theme.minTouch, height: Theme.minTouch)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Theme.tint))
+                .frame(width: 44, height: Theme.minTouch)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressFade())
-    }
-}
-
-/// Text tabs with a red bar under the chosen one.
-struct SegmentTabs<Value: Hashable>: View {
-    let items: [(Value, String)]
-    @Binding var selection: Value
-
-    var body: some View {
-        HStack(spacing: Theme.Space.xl) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Button { selection = item.0 } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(item.1)
-                            .font(Theme.Fonts.button)
-                            .foregroundStyle(selection == item.0 ? Theme.text : Theme.textMuted)
-                        Rectangle().fill(selection == item.0 ? Theme.red : .clear).frame(height: 3)
-                    }
-                    .fixedSize()
-                    .frame(minHeight: Theme.minTouch)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == item.0 ? [.isButton, .isSelected] : .isButton)
-            }
-            Spacer(minLength: 0)
-        }
+        .opacity(1)
     }
 }
 

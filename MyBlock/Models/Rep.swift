@@ -1,5 +1,11 @@
 import Foundation
 
+/// A point in the upright video frame, 0...1 with the origin top-left.
+struct SubjectPoint: Codable, Equatable {
+    var x: Double
+    var y: Double
+}
+
 /// One saved start: the video plus whatever analysis has been done on it.
 struct Rep: Identifiable, Codable, Equatable {
     enum Source: String, Codable { case recorded, imported }
@@ -18,6 +24,9 @@ struct Rep: Identifiable, Codable, Equatable {
     /// The random hold that was used between "Set" and the start signal, seconds.
     let holdSeconds: Double?
     var note: String = ""
+    /// Where the athlete tapped their blocks on the camera preview, in the upright video frame
+    /// (0...1, top-left origin). Pose detection prefers the person there over anyone passing behind.
+    var subjectHint: SubjectPoint?
     /// Analysed frames, keyed by kind. Missing until the rep has been analysed.
     var frames: [FrameKind: RepFrame] = [:]
 
@@ -87,7 +96,7 @@ struct RepFrame: Codable, Equatable {
 extension Rep {
     // Frames are stored as a [String: RepFrame] map so the JSON stays readable.
     enum CodingKeys: String, CodingKey {
-        case id, date, sessionID, source, videoFileName, gunTime, gunTimeUncertainty, holdSeconds, note, frames
+        case id, date, sessionID, source, videoFileName, gunTime, gunTimeUncertainty, holdSeconds, note, subjectHint, frames
     }
 
     init(id: UUID = UUID(), date: Date = Date(), sessionID: UUID, source: Source, videoFileName: String,
@@ -113,6 +122,7 @@ extension Rep {
         gunTimeUncertainty = try c.decodeIfPresent(Double.self, forKey: .gunTimeUncertainty)
         holdSeconds = try c.decodeIfPresent(Double.self, forKey: .holdSeconds)
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        subjectHint = try c.decodeIfPresent(SubjectPoint.self, forKey: .subjectHint)
         let raw = try c.decodeIfPresent([String: RepFrame].self, forKey: .frames) ?? [:]
         var frames: [FrameKind: RepFrame] = [:]
         for (k, v) in raw {
@@ -135,6 +145,7 @@ extension Rep {
         try c.encodeIfPresent(gunTimeUncertainty, forKey: .gunTimeUncertainty)
         try c.encodeIfPresent(holdSeconds, forKey: .holdSeconds)
         try c.encode(note, forKey: .note)
+        try c.encodeIfPresent(subjectHint, forKey: .subjectHint)
         try c.encode(Dictionary(uniqueKeysWithValues: frames.map { ($0.key.rawValue, $0.value) }), forKey: .frames)
     }
 

@@ -1,6 +1,5 @@
-// Flat, top-down track illustrations in the style of the mood board: red lanes from above,
-// athletes crouched in their blocks with singlets and hard sun shadows. Drawn in code so they
-// stay sharp at any size and follow the palette.
+// Illustrations drawn in code so they stay sharp at any size and follow the palette:
+// the top-down blue track with athletes in their blocks, used by the walkthrough and setup guide.
 
 import SwiftUI
 
@@ -13,20 +12,17 @@ struct Runner {
     var shorts: Color
     var bun = false
 
-    static let lightBlue = Runner(singlet: Color(hex: 0xBFDCF2), trim: .white, skin: Color(hex: 0xE2B48E),
-                                  hair: Color(hex: 0x2A1E17), shorts: .white, bun: true)
-    static let yellow = Runner(singlet: Theme.yellow, trim: .white, skin: Color(hex: 0x7A4A2E),
-                               hair: Color(hex: 0x15110E), shorts: Theme.yellow)
-    static let blue = Runner(singlet: Color(hex: 0x4F7FD0), trim: Color(hex: 0xBFDCF2), skin: Color(hex: 0xC98E66),
-                             hair: Color(hex: 0x6B4A2C), shorts: Color(hex: 0x3B66B5), bun: true)
+    static let orange = Runner(singlet: Theme.orange, trim: .white, skin: Color(hex: 0x7A4A2E),
+                               hair: Color(hex: 0x15110E), shorts: Theme.navy)
 }
 
 enum TrackColors {
-    static let surface = Color(hex: 0xC0573F)
-    static let shadow = Color(hex: 0x8E3A2A).opacity(0.55)
+    /// A blue running surface, like the indoor and pro tracks, so it sits in the navy palette.
+    static let surface = Color(hex: 0x2B4C8C)
+    static let shadow = Color(hex: 0x0B1B3F).opacity(0.5)
     static let line = Color.white
-    static let mark = Theme.sky
-    static let apron = Color(hex: 0xE3E7ED)
+    static let mark = Theme.orange
+    static let apron = Color(hex: 0xE6EAF1)
     static let rail = Color(hex: 0x4B4F57)
     static let pedal = Color(hex: 0xB9BDC4)
 }
@@ -42,7 +38,6 @@ struct LaneScene: View {
 
     var body: some View {
         Canvas { ctx, size in draw(&ctx, size) }
-            .overlay { PrintGrain(opacity: 0.09) }
             .accessibilityHidden(true)
     }
 
@@ -74,7 +69,7 @@ struct LaneScene: View {
 
         // Lane numbers painted near the bottom of each lane.
         for i in runners.indices {
-            let label = Text("\(firstLane + i)").font(Theme.Fonts.titleFixed(u * 3)).foregroundColor(TrackColors.line.opacity(0.9))
+            let label = Text("\(firstLane + i)").font(Theme.Fonts.displayFixed(u * 3.4)).foregroundColor(TrackColors.line.opacity(0.9))
             ctx.draw(label, at: CGPoint(x: (CGFloat(i) + 0.5) * laneW, y: min(h - u * 2.0, startY + u * 15.6)))
         }
 
@@ -181,12 +176,12 @@ struct LaneScene: View {
         cone.addLine(to: bottom)
         cone.closeSubpath()
         let strong = emphasis == nil || emphasis == 1
-        ctx.fill(cone, with: .color(Theme.yellow.opacity(strong ? 0.22 : 0.1)))
+        ctx.fill(cone, with: .color(Theme.orange.opacity(strong ? 0.24 : 0.1)))
         var edges = Path()
         edges.move(to: top)
         edges.addLine(to: phone)
         edges.addLine(to: bottom)
-        ctx.stroke(edges, with: .color(Theme.yellow.opacity(strong ? 1 : 0.55)), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+        ctx.stroke(edges, with: .color(Theme.orange.opacity(strong ? 1 : 0.55)), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
     }
 
     private func drawPhone(_ ctx: inout GraphicsContext, size: CGSize, phone: CGPoint, subjectX: CGFloat, u: CGFloat) {
@@ -205,7 +200,7 @@ struct LaneScene: View {
         let body = CGRect(x: phone.x - u * 0.8, y: phone.y - u * 2.2, width: u * 1.6, height: u * 4.4)
         let phoneEmphasis = emphasis == nil || emphasis == 0
         ctx.fill(Path(roundedRect: body.offsetBy(dx: 3, dy: 3), cornerRadius: u * 0.4), with: .color(Theme.navy))
-        ctx.fill(Path(roundedRect: body, cornerRadius: u * 0.4), with: .color(phoneEmphasis ? Theme.red : Theme.white))
+        ctx.fill(Path(roundedRect: body, cornerRadius: u * 0.4), with: .color(phoneEmphasis ? Theme.orange : Theme.white))
         ctx.stroke(Path(roundedRect: body, cornerRadius: u * 0.4), with: .color(Theme.navy), lineWidth: 2)
         ctx.fill(Path(ellipseIn: CGRect(x: body.minX + u * 0.2, y: phone.y - u * 1.6, width: u * 0.6, height: u * 0.6)),
                  with: .color(Theme.navy))
@@ -240,34 +235,8 @@ struct PlacementDiagram: View {
     let highlight: Int?
 
     var body: some View {
-        LaneScene(runners: [nil, .yellow, nil], firstLane: 3, showPhone: true, emphasis: highlight)
+        LaneScene(runners: [nil, .orange, nil], firstLane: 3, showPhone: true, emphasis: highlight)
             .accessibilityElement()
             .accessibilityLabel("Diagram from above: the phone stands on a tripod 3 to 5 metres to the side of the lane, filming across it toward the athlete in the blocks.")
-    }
-}
-
-/// Faint print grain, like ink on old poster paper. Deterministic, so it never shimmers.
-struct PrintGrain: View {
-    var opacity: Double = 0.07
-    /// Light grain on dark fields, dark grain on light ones.
-    var light = false
-
-    var body: some View {
-        Canvas { ctx, size in
-            var seed: UInt64 = 0x9E3779B97F4A7C15
-            func next() -> Double {
-                seed = seed &* 6364136223846793005 &+ 1442695040888963407
-                return Double(seed >> 11) / Double(1 << 53)
-            }
-            let count = Int(size.width * size.height / 38)
-            var dots = Path()
-            for _ in 0..<count {
-                let r = 0.4 + next() * 0.9
-                dots.addEllipse(in: CGRect(x: next() * size.width, y: next() * size.height, width: r, height: r))
-            }
-            ctx.fill(dots, with: .color((light ? Color.white : Color.black).opacity(opacity)))
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

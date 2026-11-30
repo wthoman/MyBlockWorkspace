@@ -1,179 +1,114 @@
-import PhotosUI
+// Home is two tabs: Start (one big "Start a rep" button) and Reps (the log). The tab bar is dark on both.
+
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum HomeTab: Hashable { case train, reps }
+
 struct HomeView: View {
+    @Binding var tab: HomeTab
     let onStart: () -> Void
     let onOpen: (UUID) -> Void
 
-    @ObservedObject private var store = RepStore.shared
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var importing = false
-    @State private var importError: String?
     @State private var showSettings = false
     @State private var showGuide = false
-    @State private var showHistory = false
-    @State private var pendingDelete: Rep?
-
-    private static let recentCount = 3
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                topBar
-                    .padding(.horizontal, Theme.Space.gutter - 6)
-
-                // Full-bleed: the track runs edge to edge.
-                LaneScene(runners: [.lightBlue, .yellow, .blue], firstLane: 3)
-                    .frame(height: 250)
-                    .padding(.top, Theme.Space.xs)
-
-                // Navy poster band: the title in white with "track." in sun yellow.
-                VStack(alignment: .leading, spacing: 0) {
-                    (Text("Own the ") + Text("track.").foregroundColor(Theme.yellow))
-                        .font(Theme.Fonts.display)
-                        .tracking(-0.8)
-                        .foregroundStyle(Theme.white)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(2)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Phone beside your lane, tap Start, and listen for the tones and the gun.")
-                        .font(Theme.Fonts.body)
-                        .foregroundStyle(Theme.white.opacity(0.75))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Theme.Space.sm)
-
-                    MBButton(label: "Start a rep", action: onStart)
-                        .accessibilityHint("Opens the camera. Then tap Start again and walk to your blocks.")
-                        .padding(.top, Theme.Space.xl)
-
-                    PhotosPicker(selection: $pickerItem, matching: .videos, preferredItemEncoding: .current) {
-                        ButtonLabel(label: importing ? "Opening video…" : "Analyze a video from Photos",
-                                    variant: .ghost, fill: false, compact: true, ghostColor: Theme.sky)
-                    }
-                    .buttonStyle(PressStyle())
-                    .disabled(importing)
-                    .padding(.top, Theme.Space.xs)
+        VStack(spacing: 0) {
+            Group {
+                switch tab {
+                case .train:
+                    TrainView(onStart: onStart, onImported: onOpen,
+                              onHelp: { showGuide = true }, onSettings: { showSettings = true })
+                case .reps:
+                    RepsView(onOpen: onOpen, onStart: onStart)
                 }
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.top, Theme.Space.xl)
-                .padding(.bottom, Theme.Space.lg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.navy.overlay { PrintGrain(opacity: 0.06, light: true) })
-
-                recent
-                    .padding(.horizontal, Theme.Space.gutter)
-                    .padding(.top, Theme.Space.xl)
             }
-            .padding(.bottom, Theme.Space.xxl)
-            .frame(maxWidth: 600)
-            .frame(maxWidth: .infinity)
+            .transition(.opacity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeOut(duration: 0.18), value: tab)
+
+            HomeTabBar(selection: $tab)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.navyDeep.ignoresSafeArea())
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showGuide) { SetupGuideSheet() }
-        .sheet(isPresented: $showHistory) {
-            HistorySheet { id in
-                showHistory = false
-                onOpen(id)
-            }
-        }
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "debugSheet") {
             case "settings": showSettings = true
             case "guide": showGuide = true
-            case "history": showHistory = true
+            case "reps", "history": tab = .reps
             default: break
             }
         }
         #endif
-        .onChange(of: pickerItem) { _, item in
-            guard let item else { return }
-            importVideo(item)
-        }
-        .alert("Could not open the video", isPresented: Binding(isPresent: $importError)) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(importError ?? "")
-        }
-        .confirmationDialog("Delete this rep?", isPresented: Binding(isPresent: $pendingDelete), titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { if let rep = pendingDelete { store.delete(rep.id) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The video and its results will be removed from this iPhone.")
-        }
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 0) {
-            Text("MyBlock")
-                .font(Theme.Fonts.sectionTitle)
-                .foregroundStyle(Theme.text)
-                .padding(.leading, 6)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            IconButton(systemName: "questionmark.circle", label: "How to set up the phone") { showGuide = true }
-            IconButton(systemName: "slider.horizontal.3", label: "Settings") { showSettings = true }
-        }
-    }
-
-    private var recent: some View {
-        VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Recent reps").font(Theme.Fonts.sectionTitle).foregroundStyle(Theme.text)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            if store.reps.count > Self.recentCount {
-                Button("See all \(store.reps.count)") { showHistory = true }
-                    .font(Theme.Fonts.button)
-                    .foregroundStyle(Theme.red)
-                    .frame(minHeight: Theme.minTouch)
-            }
-        }
-        .padding(.bottom, Theme.Space.sm)
-
-        Rule(color: Theme.navy)
-        if store.reps.isEmpty {
-            Text("Your reps land here after your first start.")
-                .textStyle(.small)
-                .padding(.vertical, Theme.Space.lg)
-        } else {
-            ForEach(store.reps.prefix(Self.recentCount)) { rep in
-                Button { onOpen(rep.id) } label: { RepRow(rep: rep) }
-                    .buttonStyle(PressFade())
-                    .contextMenu {
-                        ShareLink(item: store.videoURL(for: rep)) { Label("Share original video", systemImage: "square.and.arrow.up") }
-                        Button(role: .destructive) { pendingDelete = rep } label: { Label("Delete", systemImage: "trash") }
-                    }
-                Rule()
-            }
-        }
-        }
-    }
-
-    private func importVideo(_ item: PhotosPickerItem) {
-        importing = true
-        Task {
-            defer {
-                importing = false
-                pickerItem = nil
-            }
-            do {
-                guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
-                    throw CocoaError(.fileReadUnknown)
-                }
-                let rep = try store.add(videoAt: movie.url, sessionID: UUID(), origin: .imported, gunTime: nil,
-                                        gunTimeUncertainty: nil, holdSeconds: nil)
-                onOpen(rep.id)
-            } catch {
-                importError = error.localizedDescription
-            }
-        }
     }
 }
 
-/// One saved rep in a ruled list: thumbnail, time, the two scores, the note.
+/// Two items; the chosen one is an orange pill.
+private struct HomeTabBar: View {
+    @Binding var selection: HomeTab
+
+    var body: some View {
+        HStack(spacing: Theme.Space.md) {
+            item(.train, "Start", icon: "smallcircle.filled.circle")
+            item(.reps, "Reps", icon: "list.bullet")
+        }
+        .padding(.horizontal, Theme.Space.gutter)
+        .padding(.top, Theme.Space.sm)
+        .padding(.bottom, Theme.Space.xs)
+        .background(Theme.navyDeep.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rule(color: .white.opacity(0.06)) }
+    }
+
+    private func item(_ tab: HomeTab, _ title: String, icon: String) -> some View {
+        let selected = selection == tab
+        return Button {
+            selection = tab
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 12, weight: .bold))
+                Text(title).font(Theme.Fonts.textButton)
+            }
+            .foregroundStyle(selected ? Theme.white : Theme.onDarkMuted)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background { if selected { Capsule().fill(Theme.orange) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressFade())
+        .sensoryFeedback(.selection, trigger: selection)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+// MARK: - Stats shared by Train and Reps
+
+enum RepStats {
+    /// Distinct practice sessions since the start of this week.
+    static func sessionsThisWeek(_ reps: [Rep], now: Date = Date(), calendar: Calendar = .current) -> Int {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return 0 }
+        return Set(reps.filter { week.contains($0.date) }.map(\.sessionID)).count
+    }
+
+    static func sessionCount(_ reps: [Rep]) -> Int { Set(reps.map(\.sessionID)).count }
+
+    /// Newest first, as stored.
+    static func latestChecked(_ reps: [Rep]) -> Rep? { reps.first(where: \.isAnalyzed) }
+
+    /// The last `limit` checked reps, oldest first (for left-to-right charts).
+    static func recentChecked(_ reps: [Rep], limit: Int = 8) -> [Rep] {
+        Array(reps.filter(\.isAnalyzed).prefix(limit).reversed())
+    }
+
+    static func summary(_ rep: Rep, _ kind: FrameKind) -> FrameSummary {
+        FrameSummary(metrics: rep.frames[kind]?.metrics ?? [])
+    }
+}
+
+// MARK: - Rep row
+
+/// One saved rep in the log: thumbnail, time, the two scores, the note.
 struct RepRow: View {
     let rep: Rep
     @ObservedObject private var store = RepStore.shared
@@ -181,8 +116,8 @@ struct RepRow: View {
     var body: some View {
         HStack(spacing: Theme.Space.md) {
             thumbnail
-                .frame(width: 72, height: 54)
-                .clipped()
+                .frame(width: 64, height: 46)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
             VStack(alignment: .leading, spacing: 3) {
                 Text(rep.date.repLabel)
                     .font(Theme.Fonts.heading)
@@ -195,7 +130,7 @@ struct RepRow: View {
             }
             Spacer(minLength: 0)
             Image(systemName: "arrow.right")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.textMuted)
                 .accessibilityHidden(true)
         }
@@ -222,9 +157,9 @@ struct RepRow: View {
     private func scoreLine(short: Bool) -> some View {
         HStack(spacing: Theme.Space.md) {
             ForEach(FrameKind.allCases) { kind in
-                let summary = FrameSummary(metrics: rep.frames[kind]?.metrics ?? [])
+                let summary = RepStats.summary(rep, kind)
                 HStack(spacing: 5) {
-                    Circle().fill(kind == .set ? Theme.red : Theme.sky).frame(width: 7, height: 7)
+                    Circle().fill(Theme.color(for: kind)).frame(width: 7, height: 7)
                     Text(short ? (kind == .set ? "Set" : "Clear") : kind.shortTitle)
                         .font(Theme.Fonts.small).foregroundStyle(Theme.textMuted)
                     Text(summary.canAssess ? "\(summary.inRange)/\(summary.assessed)" : "–")
@@ -245,95 +180,10 @@ struct RepRow: View {
             Image(uiImage: image).resizable().scaledToFill()
         } else {
             ZStack {
-                TrackColors.surface
-                Image(systemName: "video.fill").foregroundStyle(Theme.white)
+                LinearGradient(colors: [Theme.header, Theme.navyDeep], startPoint: .top, endPoint: .bottom)
+                Image(systemName: "video.fill").font(.system(size: 13)).foregroundStyle(Theme.onDarkMuted)
             }
         }
-    }
-}
-
-/// All saved reps, grouped by practice session, newest first.
-struct HistorySheet: View {
-    let onOpen: (UUID) -> Void
-    @ObservedObject private var store = RepStore.shared
-    @Environment(\.dismiss) private var dismiss
-
-    private var sessions: [(id: UUID, date: Date, reps: [Rep])] {
-        var order: [UUID] = []
-        var groups: [UUID: [Rep]] = [:]
-        for rep in store.reps {
-            if groups[rep.sessionID] == nil { order.append(rep.sessionID) }
-            groups[rep.sessionID, default: []].append(rep)
-        }
-        return order.map { id in (id, groups[id]!.first!.date, groups[id]!) }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(title: "All reps") { dismiss() }
-            List {
-                ForEach(sessions, id: \.id) { session in
-                    Section {
-                        ForEach(session.reps) { rep in
-                            Button { onOpen(rep.id) } label: { RepRow(rep: rep) }
-                                .buttonStyle(PressFade())
-                                .listRowBackground(Color.clear)
-                                .listRowSeparatorTint(Theme.hairline)
-                                .listRowInsets(EdgeInsets(top: 0, leading: Theme.Space.gutter, bottom: 0, trailing: Theme.Space.gutter))
-                                .swipeActions {
-                                    Button(role: .destructive) { store.delete(rep.id) } label: { Label("Delete", systemImage: "trash") }
-                                    ShareLink(item: store.videoURL(for: rep)) { Label("Share", systemImage: "square.and.arrow.up") }
-                                }
-                        }
-                    } header: {
-                        VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(session.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                                    .font(Theme.Fonts.heading).foregroundStyle(Theme.text)
-                                Spacer()
-                                Text("\(session.reps.count) rep\(session.reps.count == 1 ? "" : "s")")
-                                    .font(Theme.Fonts.meta).foregroundStyle(Theme.textMuted)
-                            }
-                            Rule(color: Theme.navy)
-                        }
-                        .padding(.top, Theme.Space.lg)
-                        .background(Theme.background)
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .overlay {
-                if store.reps.isEmpty { Text("No saved reps yet.").textStyle(.body) }
-            }
-        }
-        .background(Theme.background.ignoresSafeArea())
-        .presentationBackground(Theme.background)
-    }
-}
-
-/// Title and Done for sheets.
-struct SheetHeader: View {
-    let title: String
-    let onDone: () -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title)
-                .font(Theme.Fonts.screenTitle)
-                .foregroundStyle(Theme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Button("Done", action: onDone)
-                .font(Theme.Fonts.button)
-                .foregroundStyle(Theme.red)
-                .frame(minWidth: Theme.minTouch, minHeight: Theme.minTouch)
-        }
-        .padding(.horizontal, Theme.Space.gutter)
-        .padding(.top, Theme.Space.xl)
-        .padding(.bottom, Theme.Space.sm)
     }
 }
 

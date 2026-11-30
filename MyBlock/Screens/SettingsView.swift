@@ -1,4 +1,4 @@
-// Settings: ruled sections with one row rhythm. Every value has a working default; nothing
+// Settings: white card sections on the grey page, one row rhythm. Every value has a working default; nothing
 // here is needed to start.
 
 import SwiftUI
@@ -13,20 +13,22 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "Settings") { dismiss() }
+            HeaderBand(eyebrow: "Start setup", lead: "", accent: "Settings.", titleFont: Theme.Fonts.sheetTitle) {
+                DoneButton { dismiss() }
+            }
             ScrollView {
-                VStack(alignment: .leading, spacing: 36) {
+                VStack(alignment: .leading, spacing: Theme.Space.xl) {
                     section("Countdown") {
-                        StepperRow(label: "Get ready", hint: "Time to walk to your blocks",
-                                   value: $store.settings.prepSeconds, step: 5,
+                        StepperRow(label: "Walk to your blocks", hint: "Countdown before “On your marks”",
+                                   value: $store.settings.prepSeconds, step: 1,
                                    min: StartSettings.prepRange.lowerBound, max: StartSettings.prepRange.upperBound)
                         Rule()
-                        StepperRow(label: "In the blocks", hint: "Marks tone to set tone",
+                        StepperRow(label: "In the blocks", hint: "“On your marks” to “Set”",
                                    value: $store.settings.marksSeconds, step: 1,
                                    min: StartSettings.marksRange.lowerBound, max: StartSettings.marksRange.upperBound)
                     }
 
-                    section("The hold", note: "After the set tone, the start fires at a random moment in this window.") {
+                    section("The hold", note: "After “Set”, the start fires at a random moment in this window.") {
                         StepperRow(label: "Shortest", value: $store.settings.holdMinSeconds, step: 0.1,
                                    min: StartSettings.holdRange.lowerBound,
                                    max: store.settings.holdMaxSeconds - StartSettings.minHoldSpread)
@@ -36,7 +38,10 @@ struct SettingsView: View {
                                    max: StartSettings.holdRange.upperBound)
                     }
 
-                    section("Start sound") {
+                    section("Start commands") {
+                        toggleRow("Spoken commands", "A voice says “On your marks” and “Set”. Off plays tones.",
+                                  isOn: $store.settings.voiceCommands)
+                        Rule()
                         ForEach(StartSound.allCases) { sound in
                             SoundChoice(sound: sound, selected: store.settings.startSound == sound) {
                                 store.settings.startSound = sound
@@ -56,7 +61,7 @@ struct SettingsView: View {
                                    value: $store.settings.postGunSeconds, step: 0.5,
                                    min: StartSettings.postGunRange.lowerBound, max: StartSettings.postGunRange.upperBound)
                         Rule()
-                        toggleRow("Big screen cues", "Full-screen Set and Go over the camera", isOn: $store.settings.largeCues)
+                        toggleRow("Big screen cues", "Full-screen countdown, Set and Go over the camera", isOn: $store.settings.largeCues)
                     }
 
                     section("Repeat reps") {
@@ -83,7 +88,7 @@ struct SettingsView: View {
                             Spacer()
                             Text(storageText).font(Theme.Fonts.label).foregroundStyle(Theme.textMuted).monospacedDigit()
                         }
-                        .padding(.vertical, 14)
+                        .padding(.vertical, Theme.Space.md)
                         Rule()
                         ActionRow(title: "Delete all training data", icon: "trash", destructive: true,
                                   disabled: reps.reps.isEmpty) {
@@ -98,15 +103,16 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .padding(.top, Theme.Space.md)
+                .padding(.top, Theme.Space.xl)
                 .padding(.horizontal, Theme.Space.gutter)
                 .padding(.bottom, Theme.Space.xxl)
                 .frame(maxWidth: 600)
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
-        .presentationBackground(Theme.background)
+        .background(Theme.canvas.ignoresSafeArea())
+        .lightPage()
+        .presentationBackground(Theme.canvas)
         .onAppear(perform: refreshStorage)
         .onChange(of: reps.reps.count) { _, _ in refreshStorage() }
         .confirmationDialog("Delete all training data?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
@@ -124,8 +130,8 @@ struct SettingsView: View {
                 Text(hint).textStyle(.small)
             }
         }
-        .tint(Theme.red)
-        .padding(.vertical, 14)
+        .tint(Theme.orange)
+        .padding(.vertical, Theme.Space.md)
         .sensoryFeedback(.selection, trigger: isOn.wrappedValue)
     }
 
@@ -135,31 +141,22 @@ struct SettingsView: View {
         storageText = count == 0 ? "None" : "\(count) · \(size)"
     }
 
-    private static let order = ["Countdown", "The hold", "Start sound", "Recording", "Repeat reps", "Storage", "Defaults"]
-    /// Each section gets the next board color, like the circles on the style board.
-    private static func accent(for title: String) -> Color {
-        Theme.accents[(order.firstIndex(of: title) ?? 0) % Theme.accents.count]
-    }
-
-    /// Title, optional note, a navy rule, then the rows.
+    /// Eyebrow title and optional note above a white card holding the rows.
     private func section<Content: View>(_ title: String, note: String? = nil,
                                         @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Theme.Space.sm) {
-                Circle().fill(Self.accent(for: title)).frame(width: 10, height: 10)
-                Text(title)
-                    .font(Theme.Fonts.sectionTitle)
-                    .foregroundStyle(Theme.text)
-                    .accessibilityAddTraits(.isHeader)
-            }
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            Eyebrow(text: title)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.leading, Theme.Space.xs)
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .padding(.horizontal, Theme.Space.lg)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
             if let note {
                 Text(note)
                     .textStyle(.small)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.Space.xs)
+                    .padding(.horizontal, Theme.Space.xs)
             }
-            Rule(color: Theme.navy).padding(.top, Theme.Space.md)
-            content()
         }
     }
 }
@@ -177,15 +174,15 @@ private struct ActionRow: View {
         Button(action: action) {
             HStack(spacing: Theme.Space.md) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Theme.Fonts.label).foregroundStyle(destructive ? Theme.red : Theme.text)
+                    Text(title).font(Theme.Fonts.label).foregroundStyle(destructive ? Theme.gradeOff : Theme.text)
                     if let hint { Text(hint).textStyle(.small) }
                 }
                 Spacer()
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(destructive ? Theme.red : Theme.navy)
+                    .foregroundStyle(destructive ? Theme.gradeOff : Theme.navy)
             }
-            .padding(.vertical, 14)
+            .padding(.vertical, Theme.Space.md)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressFade())
@@ -205,14 +202,14 @@ private struct SoundChoice: View {
             HStack(spacing: Theme.Space.md) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(selected ? Theme.red : Theme.textMuted)
+                    .foregroundStyle(selected ? Theme.orange : Theme.textMuted)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(sound.title).font(Theme.Fonts.label).foregroundStyle(Theme.text)
                     Text(sound == .gun ? "A starter's pistol" : "A short electronic beep").textStyle(.small)
                 }
                 Spacer()
             }
-            .padding(.vertical, 14)
+            .padding(.vertical, Theme.Space.md)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressFade())
