@@ -5,16 +5,13 @@ struct MyBlockApp: App {
     init() {
         // Before any view reads a font from Theme.
         FontRegistry.registerBundledFonts()
-        // Renders "On your marks" / "Set" once in the background so they're ready by the first start.
-        VoiceCues.prepare()
     }
 
     var body: some Scene {
         WindowGroup {
+            // RootView picks the color scheme per screen (navy tops: dark, for light status bar text).
+            // Light pages pin their own controls back to light with `.lightPage()`.
             RootView()
-                // Every screen has a dark top, so the window is dark (light status bar text).
-                // Light pages pin their own controls back to light with `.lightPage()`.
-                .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }
     }
@@ -72,6 +69,7 @@ struct RootView: View {
                         onResults: { route = .results($0) },
                         onTryAgain: { route = .session(sessionID: $0, autoStart: true) }
                     )
+                    .edgeSwipeBack { route = .results(id) }
                     .id(id)
                 } else {
                     Color.clear.onAppear { route = .home }
@@ -83,12 +81,16 @@ struct RootView: View {
                     onTryAgain: { route = .session(sessionID: $0, autoStart: true) },
                     onHome: { route = .home }
                 )
+                .edgeSwipeBack { route = .home }
                 .id(id)
             }
             }
             .transition(screenTransition)
         }
         .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.3), value: route)
+        // Feedback has a white top bar (as in the mockup), so its status bar text is dark; elsewhere the
+        // tops are navy and it's light.
+        .preferredColorScheme(isLightTop ? .light : .dark)
         #if DEBUG
         // Screenshot/debug helper: `-debugOpenRep <uuid> [-debugReview YES]` opens a saved rep,
         // `-debugWalkthrough YES` shows the walkthrough.
@@ -99,11 +101,12 @@ struct RootView: View {
             }
             if defaults.bool(forKey: "debugWalkthrough") { showWalkthrough = true }
             if defaults.bool(forKey: "debugSession") { route = .session(sessionID: UUID(), autoStart: false) }
+            if defaults.bool(forKey: "debugAddSample"), let rep = try? SampleStart.add() { route = .results(rep.id) }
         }
         #endif
         .fullScreenCover(isPresented: $showWalkthrough) {
             WalkthroughView(
-                finishLabel: "Start my first rep",
+                finishLabel: "Record my first start",
                 onFinish: {
                     didSeeWalkthrough = true
                     showWalkthrough = false
@@ -116,6 +119,11 @@ struct RootView: View {
                 }
             )
         }
+    }
+
+    private var isLightTop: Bool {
+        if case .results = route { return true }
+        return false
     }
 
     private func startRep() {

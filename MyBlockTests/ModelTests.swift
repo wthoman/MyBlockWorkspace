@@ -38,7 +38,6 @@ final class SettingsTests: XCTestCase {
         let migrated = try JSONDecoder().decode(StartSettings.self, from: old)
         XCTAssertEqual(migrated.prepSeconds, StartSettings().prepSeconds)
         XCTAssertEqual(migrated.version, StartSettings.currentVersion)
-        XCTAssertTrue(migrated.voiceCommands, "spoken commands are on for existing athletes too")
 
         // A version 2 athlete who chose 15 s keeps it.
         var chosen = StartSettings()
@@ -171,7 +170,7 @@ final class CoachingTests: XCTestCase {
 
     func testSummaryDoesNotPenaliseMissingJoints() {
         let s = FrameSummary(metrics: [metric(.frontKnee, .green), metric(.rearKnee, .unknown), metric(.frontHip, .red)])
-        XCTAssertEqual(s.headline, "1 of 2 checks look good")
+        XCTAssertEqual(s.headline, "1 of 2 in guide range")
         XCTAssertNotNil(s.confidenceNote)
         XCTAssertEqual(FrameSummary(metrics: [metric(.frontKnee, .unknown)]).headline, "Couldn't measure")
     }

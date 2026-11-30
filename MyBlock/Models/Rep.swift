@@ -27,6 +27,10 @@ struct Rep: Identifiable, Codable, Equatable {
     /// Where the athlete tapped their blocks on the camera preview, in the upright video frame
     /// (0...1, top-left origin). Pose detection prefers the person there over anyone passing behind.
     var subjectHint: SubjectPoint?
+    /// Block setup this start was recorded with. Nil for imported clips and older starts.
+    var blockSetup: BlockSetup?
+    /// The built-in sample (`SampleStart`): shown in the log, left out of goals, streaks and bests.
+    var isSample = false
     /// Analysed frames, keyed by kind. Missing until the rep has been analysed.
     var frames: [FrameKind: RepFrame] = [:]
 
@@ -96,7 +100,7 @@ struct RepFrame: Codable, Equatable {
 extension Rep {
     // Frames are stored as a [String: RepFrame] map so the JSON stays readable.
     enum CodingKeys: String, CodingKey {
-        case id, date, sessionID, source, videoFileName, gunTime, gunTimeUncertainty, holdSeconds, note, subjectHint, frames
+        case id, date, sessionID, source, videoFileName, gunTime, gunTimeUncertainty, holdSeconds, note, subjectHint, blockSetup, isSample, frames
     }
 
     init(id: UUID = UUID(), date: Date = Date(), sessionID: UUID, source: Source, videoFileName: String,
@@ -123,6 +127,8 @@ extension Rep {
         holdSeconds = try c.decodeIfPresent(Double.self, forKey: .holdSeconds)
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         subjectHint = try c.decodeIfPresent(SubjectPoint.self, forKey: .subjectHint)
+        blockSetup = try? c.decodeIfPresent(BlockSetup.self, forKey: .blockSetup)
+        isSample = try c.decodeIfPresent(Bool.self, forKey: .isSample) ?? false
         let raw = try c.decodeIfPresent([String: RepFrame].self, forKey: .frames) ?? [:]
         var frames: [FrameKind: RepFrame] = [:]
         for (k, v) in raw {
@@ -146,6 +152,8 @@ extension Rep {
         try c.encodeIfPresent(holdSeconds, forKey: .holdSeconds)
         try c.encode(note, forKey: .note)
         try c.encodeIfPresent(subjectHint, forKey: .subjectHint)
+        try c.encodeIfPresent(blockSetup, forKey: .blockSetup)
+        if isSample { try c.encode(true, forKey: .isSample) }
         try c.encode(Dictionary(uniqueKeysWithValues: frames.map { ($0.key.rawValue, $0.value) }), forKey: .frames)
     }
 

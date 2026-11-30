@@ -1,4 +1,4 @@
-// Home is two tabs: Start (one big "Start a rep" button) and Reps (the log). The tab bar is dark on both.
+// Home is two tabs: Train (the poster with the big START A REP button) and Reps (the log). The tab bar is dark on both.
 
 import SwiftUI
 import UniformTypeIdentifiers
@@ -12,32 +12,34 @@ struct HomeView: View {
 
     @State private var showSettings = false
     @State private var showGuide = false
+    @State private var showBlocks = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Group {
-                switch tab {
-                case .train:
-                    TrainView(onStart: onStart, onImported: onOpen,
-                              onHelp: { showGuide = true }, onSettings: { showSettings = true })
-                case .reps:
-                    RepsView(onOpen: onOpen, onStart: onStart)
-                }
+            // Swipe sideways anywhere on the page to move between Train and Reps; the tab bar follows.
+            TabView(selection: $tab) {
+                TrainView(onStart: onStart, onImported: onOpen,
+                          onHelp: { showGuide = true }, onSettings: { showSettings = true })
+                    .tag(HomeTab.train)
+                RepsView(onOpen: onOpen, onStart: onStart, onSettings: { showSettings = true })
+                    .tag(HomeTab.reps)
             }
-            .transition(.opacity)
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea(edges: .top)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(.easeOut(duration: 0.18), value: tab)
 
             HomeTabBar(selection: $tab)
         }
         .background(Theme.navyDeep.ignoresSafeArea())
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showGuide) { SetupGuideSheet() }
+        .sheet(isPresented: $showBlocks) { BlockSetupSheet() }
         #if DEBUG
         .onAppear {
             switch UserDefaults.standard.string(forKey: "debugSheet") {
             case "settings": showSettings = true
             case "guide": showGuide = true
+            case "blocks": showBlocks = true
             case "reps", "history": tab = .reps
             default: break
             }
@@ -52,20 +54,20 @@ private struct HomeTabBar: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.md) {
-            item(.train, "Start", icon: "smallcircle.filled.circle")
-            item(.reps, "Reps", icon: "list.bullet")
+            item(.train, "Train", icon: "smallcircle.filled.circle")
+            item(.reps, "Starts", icon: "list.bullet")
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.top, Theme.Space.sm)
         .padding(.bottom, Theme.Space.xs)
-        .background(Theme.navyDeep.ignoresSafeArea(edges: .bottom))
+        .background(Theme.tabBar.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rule(color: .white.opacity(0.06)) }
     }
 
     private func item(_ tab: HomeTab, _ title: String, icon: String) -> some View {
         let selected = selection == tab
         return Button {
-            selection = tab
+            withAnimation(.easeInOut(duration: 0.25)) { selection = tab }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 12, weight: .bold))
@@ -88,7 +90,7 @@ enum RepStats {
     /// Distinct practice sessions since the start of this week.
     static func sessionsThisWeek(_ reps: [Rep], now: Date = Date(), calendar: Calendar = .current) -> Int {
         guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return 0 }
-        return Set(reps.filter { week.contains($0.date) }.map(\.sessionID)).count
+        return Set(reps.filter { !$0.isSample && week.contains($0.date) }.map(\.sessionID)).count
     }
 
     static func sessionCount(_ reps: [Rep]) -> Int { Set(reps.map(\.sessionID)).count }
@@ -99,6 +101,34 @@ enum RepStats {
     /// The last `limit` checked reps, oldest first (for left-to-right charts).
     static func recentChecked(_ reps: [Rep], limit: Int = 8) -> [Rep] {
         Array(reps.filter(\.isAnalyzed).prefix(limit).reversed())
+    }
+
+    /// Starts recorded since the start of this week.
+    static func startsThisWeek(_ reps: [Rep], now: Date = Date(), calendar: Calendar = .current) -> Int {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else { return 0 }
+        return reps.filter { !$0.isSample && week.contains($0.date) }.count
+    }
+
+    /// The best set-position score so far (most in range, then fewest measured), or nil.
+    static func bestSet(_ reps: [Rep]) -> FrameSummary? {
+        reps.filter { $0.isAnalyzed && !$0.isSample }.map { summary($0, .set) }.filter(\.canAssess)
+            .max { a, b in
+                let ra = Double(a.inRange) / Double(a.assessed), rb = Double(b.inRange) / Double(b.assessed)
+                return ra == rb ? a.inRange < b.inRange : ra < rb
+            }
+    }
+
+    /// Consecutive days with at least one start, ending today (or yesterday, so it isn't lost before practice).
+    static func dayStreak(_ reps: [Rep], now: Date = Date(), calendar: Calendar = .current) -> Int {
+        let days = Set(reps.filter { !$0.isSample }.map { calendar.startOfDay(for: $0.date) })
+        var day = calendar.startOfDay(for: now)
+        if !days.contains(day) { day = calendar.date(byAdding: .day, value: -1, to: day)! }
+        var streak = 0
+        while days.contains(day) {
+            streak += 1
+            day = calendar.date(byAdding: .day, value: -1, to: day)!
+        }
+        return streak
     }
 
     static func summary(_ rep: Rep, _ kind: FrameKind) -> FrameSummary {
@@ -114,11 +144,11 @@ struct RepRow: View {
     @ObservedObject private var store = RepStore.shared
 
     var body: some View {
-        HStack(spacing: Theme.Space.md) {
+        HStack(spacing: Theme.Space.lg) {
             thumbnail
                 .frame(width: 64, height: 46)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(rep.date.repLabel)
                     .font(Theme.Fonts.heading)
                     .foregroundStyle(Theme.text)
@@ -134,7 +164,7 @@ struct RepRow: View {
                 .foregroundStyle(Theme.textMuted)
                 .accessibilityHidden(true)
         }
-        .padding(.vertical, Theme.Space.md)
+        .padding(.vertical, Theme.Space.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -170,8 +200,19 @@ struct RepRow: View {
             if rep.source == .imported {
                 Text("Imported").font(Theme.Fonts.small).foregroundStyle(Theme.textMuted).fixedSize()
             }
+            if rep.isSample { sampleTag }
         }
         .lineLimit(1)
+    }
+
+    private var sampleTag: some View {
+        Text("Sample")
+            .font(Theme.Fonts.roboto(.bold, 11, relativeTo: .caption2))
+            .foregroundStyle(Theme.orange)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Theme.orangeSoft.opacity(0.6)))
+            .fixedSize()
     }
 
     @ViewBuilder private var thumbnail: some View {
@@ -180,7 +221,7 @@ struct RepRow: View {
             Image(uiImage: image).resizable().scaledToFill()
         } else {
             ZStack {
-                LinearGradient(colors: [Theme.header, Theme.navyDeep], startPoint: .top, endPoint: .bottom)
+                Theme.panel
                 Image(systemName: "video.fill").font(.system(size: 13)).foregroundStyle(Theme.onDarkMuted)
             }
         }

@@ -1,5 +1,4 @@
-// Plays the start commands, countdown ticks and status sounds. Commands are spoken by default
-// ("On your marks", "Set"; see `VoiceCues`), with the original tones as the alternative.
+// Plays the start tones, countdown ticks and status sounds from bundled files. No voice.
 // All audio work runs on a private serial queue, never the main thread.
 
 import AudioToolbox
@@ -8,9 +7,9 @@ import os
 import QuartzCore
 import SwiftUI
 
-/// Every sound MyBlock makes. Cues with a `spokenLine` are spoken when voice commands are on.
+/// Every sound MyBlock makes. All are tones from bundled files.
 enum Cue: String, CaseIterable {
-    /// Start of the get-ready countdown: "Walk to your blocks" (a tick in tone mode).
+    /// Start of the get-ready countdown (plays the tick sound).
     case walk
     /// Soft tick during the get-ready countdown.
     case tick
@@ -63,9 +62,6 @@ final class CuePlayer: NSObject, CuePlaying, @unchecked Sendable {
     /// touches AVAudioPlayer setup or AVAudioSession.
     private struct Cached {
         var soundEnds: [Cue: Double] = [:]
-        /// Ends of the spoken versions, once rendered.
-        var voiceEnds: [Cue: Double] = [:]
-        var voiceEnabled = true
         var outputLatency: Double = 0.01
         var wirelessRoute = false
         /// Cues with no bundled file; playback falls back to system sounds.
@@ -76,7 +72,6 @@ final class CuePlayer: NSObject, CuePlaying, @unchecked Sendable {
     private let cache = OSAllocatedUnfairLock(initialState: Cached())
     // Only touched on `queue`.
     private var players: [Cue: AVAudioPlayer] = [:]
-    private var voicePlayers: [Cue: AVAudioPlayer] = [:]
     private var active = false
     private var deactivateToken = 0
     private var routeObserver: NSObjectProtocol?
@@ -94,27 +89,6 @@ final class CuePlayer: NSObject, CuePlaying, @unchecked Sendable {
         ) { [weak self] _ in
             guard let self else { return }
             self.queue.async { self.refreshRoute() }
-        }
-    }
-
-    /// Spoken commands on or off. Read when a cue plays, so it follows the setting immediately.
-    var voiceEnabled: Bool {
-        get { cache.withLock { $0.voiceEnabled } }
-        set { cache.withLock { $0.voiceEnabled = newValue } }
-    }
-
-    /// Takes the rendered (or bundled) voice files from `VoiceCues`.
-    func installVoice(_ files: [Cue: URL]) {
-        queue.async {
-            var ends: [Cue: Double] = [:]
-            for (cue, url) in files {
-                guard let player = try? AVAudioPlayer(contentsOf: url) else { continue }
-                player.prepareToPlay()
-                self.voicePlayers[cue] = player
-                ends[cue] = Self.lastSoundTime(in: url) ?? player.duration
-            }
-            let loaded = ends
-            self.cache.withLock { $0.voiceEnds = loaded }
         }
     }
 
@@ -192,7 +166,7 @@ final class CuePlayer: NSObject, CuePlaying, @unchecked Sendable {
             // Give the last cue time to finish.
             self.queue.asyncAfter(deadline: .now() + 4) {
                 guard token == self.deactivateToken, self.active else { return }
-                if self.players.values.contains(where: \.isPlaying) || self.voicePlayers.values.contains(where: \.isPlaying) { return }
+                if self.players.values.contains(where: \.isPlaying)  { return }
                 try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
                 self.active = false
             }
@@ -233,9 +207,8 @@ final class CuePlayer: NSObject, CuePlaying, @unchecked Sendable {
         }
     }
 
-    /// The voice file when voice is on and rendered, otherwise the tone. Runs on `queue`.
+    /// The bundled tone for a cue. Runs on `queue`.
     private func player(for cue: Cue) -> AVAudioPlayer? {
-        if voiceEnabled, let voice = voicePlayers[cue] { return voice }
         switch cue {
         case .walk: return players[.tick]
         case .gun: return players[.gun] ?? players[.tone]
@@ -244,9 +217,7 @@ final class CuePlayer: NSObject, CuePlaying, @unchecked Sendable {
     }
 
     func soundDuration(_ cue: Cue) -> Double {
-        let (voiceOn, voiceEnd, toneEnd) = cache.withLock { ($0.voiceEnabled, $0.voiceEnds[cue], $0.soundEnds[cue]) }
-        if voiceOn, let voiceEnd { return voiceEnd }
-        if let end = toneEnd { return end }
+        if let end = cache.withLock({ $0.soundEnds[cue] }) { return end }
         // Not loaded yet (loading takes milliseconds) or the file is missing: typical lengths.
         switch cue {
         case .marks: return 0.65
@@ -263,12 +234,11 @@ final class CuePlayer: NSObject, CuePlaying, @unchecked Sendable {
     func stopAll() {
         queue.async {
             for player in self.players.values { player.stop() }
-            for player in self.voicePlayers.values { player.stop() }
         }
     }
 }
 
-/// Plays "On your marks", "Set" and the start sound back to back so the athlete can check
+/// Plays the marks tone, the set tone and the start sound back to back so the athlete can check
 /// their volume and hear what a start sounds like. Uses the real device output, so it reflects the current volume and route.
 @MainActor
 final class SoundTest: ObservableObject {

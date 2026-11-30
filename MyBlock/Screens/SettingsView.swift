@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDeleteAll = false
     @State private var storageText = ""
+    @State private var sampleMessage: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,9 +18,20 @@ struct SettingsView: View {
                 DoneButton { dismiss() }
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: Theme.Space.xl) {
+                VStack(alignment: .leading, spacing: Theme.Space.xxl) {
+                    section("Your training", note: "Your weekly goal shows as a ring on Train. Block positions are saved with every start.") {
+                        StepperRow(label: "Weekly goal", hint: "Practice sessions per week", value: Binding(
+                            get: { Double(store.settings.weeklyGoal) },
+                            set: { store.settings.weeklyGoal = Int($0.rounded()) }
+                        ), unit: "", step: 1,
+                                   min: Double(StartSettings.weeklyGoalRange.lowerBound),
+                                   max: Double(StartSettings.weeklyGoalRange.upperBound))
+                        Rule()
+                        BlockSetupRows(blocks: $store.settings.blocks)
+                    }
+
                     section("Countdown") {
-                        StepperRow(label: "Walk to your blocks", hint: "Countdown before “On your marks”",
+                        StepperRow(label: "Walk-up time", hint: "Countdown before “On your marks”",
                                    value: $store.settings.prepSeconds, step: 1,
                                    min: StartSettings.prepRange.lowerBound, max: StartSettings.prepRange.upperBound)
                         Rule()
@@ -39,9 +51,6 @@ struct SettingsView: View {
                     }
 
                     section("Start commands") {
-                        toggleRow("Spoken commands", "A voice says “On your marks” and “Set”. Off plays tones.",
-                                  isOn: $store.settings.voiceCommands)
-                        Rule()
                         ForEach(StartSound.allCases) { sound in
                             SoundChoice(sound: sound, selected: store.settings.startSound == sound) {
                                 store.settings.startSound = sound
@@ -64,31 +73,42 @@ struct SettingsView: View {
                         toggleRow("Big screen cues", "Full-screen countdown, Set and Go over the camera", isOn: $store.settings.largeCues)
                     }
 
-                    section("Repeat reps") {
-                        toggleRow("Run several in a row", "Each rep is saved before the rest begins",
+                    section("Repeat starts") {
+                        toggleRow("Run several in a row", "Each start is saved before the next begins",
                                   isOn: $store.settings.repeatEnabled)
                         if store.settings.repeatEnabled {
                             Rule()
-                            StepperRow(label: "Reps", value: Binding(
+                            StepperRow(label: "Starts", value: Binding(
                                 get: { Double(store.settings.repeatCount) },
                                 set: { store.settings.repeatCount = Int($0.rounded()) }
                             ), unit: "", step: 1,
                                        min: Double(StartSettings.repeatCountRange.lowerBound),
                                        max: Double(StartSettings.repeatCountRange.upperBound))
                             Rule()
-                            StepperRow(label: "Rest", hint: "Ticks and a tone lead into each rep",
+                            StepperRow(label: "Rest", hint: "Ticks and a tone lead into each start",
                                        value: $store.settings.restSeconds, step: 15,
                                        min: StartSettings.restRange.lowerBound, max: StartSettings.restRange.upperBound)
                         }
                     }
 
-                    section("Storage", note: "Reps stay on this iPhone only and aren't in iCloud or computer backups. Share a video to keep a copy.") {
+                    section("Try it out", note: sampleMessage ?? "Adds a ready-made start to your log so you can see the feedback screen without recording. It doesn't count toward your goal or streak.") {
+                        ActionRow(title: "Add a sample start", hint: "See what feedback looks like", icon: "sparkles.rectangle.stack") {
+                            do {
+                                try SampleStart.add()
+                                sampleMessage = "Sample added. Close Settings and open the Starts tab to see it."
+                            } catch {
+                                sampleMessage = error.localizedDescription
+                            }
+                        }
+                    }
+
+                    section("Storage", note: "Starts stay on this iPhone only and aren't in iCloud or computer backups. Share a video to keep a copy.") {
                         HStack {
-                            Text("Saved reps").font(Theme.Fonts.label).foregroundStyle(Theme.text)
+                            Text("Saved starts").font(Theme.Fonts.label).foregroundStyle(Theme.text)
                             Spacer()
                             Text(storageText).font(Theme.Fonts.label).foregroundStyle(Theme.textMuted).monospacedDigit()
                         }
-                        .padding(.vertical, Theme.Space.md)
+                        .padding(.vertical, 14)
                         Rule()
                         ActionRow(title: "Delete all training data", icon: "trash", destructive: true,
                                   disabled: reps.reps.isEmpty) {
@@ -116,7 +136,7 @@ struct SettingsView: View {
         .onAppear(perform: refreshStorage)
         .onChange(of: reps.reps.count) { _, _ in refreshStorage() }
         .confirmationDialog("Delete all training data?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
-            Button("Delete \(reps.reps.count) reps", role: .destructive) { reps.deleteAll() }
+            Button("Delete \(reps.reps.count) starts", role: .destructive) { reps.deleteAll() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every saved video, thumbnail, note and result will be removed from this iPhone. This can't be undone.")
@@ -131,7 +151,7 @@ struct SettingsView: View {
             }
         }
         .tint(Theme.orange)
-        .padding(.vertical, Theme.Space.md)
+        .padding(.vertical, 14)
         .sensoryFeedback(.selection, trigger: isOn.wrappedValue)
     }
 
@@ -149,7 +169,7 @@ struct SettingsView: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.leading, Theme.Space.xs)
             VStack(alignment: .leading, spacing: 0) { content() }
-                .padding(.horizontal, Theme.Space.lg)
+                .padding(.horizontal, Theme.Space.card)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
             if let note {
                 Text(note)
@@ -182,7 +202,7 @@ private struct ActionRow: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(destructive ? Theme.gradeOff : Theme.navy)
             }
-            .padding(.vertical, Theme.Space.md)
+            .padding(.vertical, 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressFade())
@@ -209,7 +229,7 @@ private struct SoundChoice: View {
                 }
                 Spacer()
             }
-            .padding(.vertical, Theme.Space.md)
+            .padding(.vertical, 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressFade())

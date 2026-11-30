@@ -153,7 +153,7 @@ final class StartSequence: ObservableObject {
                                                         holdSeconds: gun.hold, repIndex: index))
                     audio.play(.complete)
                     audio.finish()
-                    phase = .failed("\(reason) The rep was saved, but the recording may be short.")
+                    phase = .failed("\(reason) The start was saved, but the recording may be short.")
                 } catch {
                     announceStop()
                     phase = .failed("\(reason) The recording could not be saved.")

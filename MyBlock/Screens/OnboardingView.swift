@@ -14,24 +14,22 @@ struct GuideStep: Identifiable {
 func guideSteps(_ settings: StartSettings) -> [GuideStep] {
     let walk = Int(settings.prepSeconds.rounded())
     let after = settings.postGunSeconds.formatted(.number.precision(.fractionLength(0...1)))
-    let commands = settings.voiceCommands
-        ? "“On your marks”: settle into your blocks. “Set”: rise and hold still. Then the gun: go."
-        : "Two rising notes: settle into your blocks. One note: rise and hold still. Then the gun: go."
+    let commands = "Two rising notes mean “on your marks”: settle into your blocks. One note means “set”: rise and hold still. Then the gun: go."
     return [
         GuideStep(id: 0, title: "Set up your phone",
                   text: "Stand it 3–5 m to the side of your blocks at hip height, camera facing your lane, with your whole body in view. Tap your blocks on the screen so MyBlock follows you, not people behind you."),
         GuideStep(id: 1, title: "Tap Start, walk to your blocks",
-                  text: "You get \(walk) seconds. A voice says “Walk to your blocks” and the screen counts down. The countdown is only your walk, not the start."),
+                  text: "You get \(walk) seconds. A tick starts the countdown and the screen counts down. The countdown is only your walk, not the start."),
         GuideStep(id: 2, title: "Listen for the starter",
                   text: "\(commands) You don't need to look at the phone."),
         GuideStep(id: 3, title: "Your feedback opens by itself",
-                  text: "Recording stops \(after) s after the gun and a voice says “Done”. Walk back to the phone to see your scores and what to fix on the next rep."),
+                  text: "Recording stops \(after) s after the gun and a chime says it's saved. Walk back to the phone to see your scores and what to fix on the next start."),
     ]
 }
 
 /// Swipeable walkthrough. Shown before the first rep; its last button starts that rep.
 struct WalkthroughView: View {
-    var finishLabel = "Start my first rep"
+    var finishLabel = "Record my first start"
     let onFinish: () -> Void
     let onSkip: () -> Void
 
@@ -67,7 +65,7 @@ struct WalkthroughView: View {
                                     Rectangle().fill(Theme.orange).frame(width: 18, height: 2)
                                     Eyebrow(text: "Step \(step.id + 1) of \(steps.count)", color: Theme.orange)
                                 }
-                                Text(step.title.uppercased())
+                                Text(step.title)
                                     .font(Theme.Fonts.sheetTitle)
                                     .foregroundStyle(Theme.white)
                                     .minimumScaleFactor(0.6)
@@ -150,7 +148,7 @@ private struct WalkthroughArt: View {
     /// The get-ready screen: the walk, the number, and that it's not the start.
     private var countdown: some View {
         VStack(spacing: Theme.Space.sm) {
-            Text("WALK TO YOUR BLOCKS")
+            Text("Walk to your blocks")
                 .font(Theme.Fonts.displayFixed(24))
                 .foregroundStyle(Theme.white)
             ZStack {
@@ -172,12 +170,10 @@ private struct WalkthroughArt: View {
 
     /// The three commands in order.
     private var commands: some View {
-        VStack(spacing: Theme.Space.md) {
-            commandRow(icon: "speaker.wave.2.fill", text: settings.voiceCommands ? "“ON YOUR MARKS”" : "TWO NOTES", hint: "Into your blocks")
-            Image(systemName: "chevron.down").foregroundStyle(Theme.onDarkMuted)
-            commandRow(icon: "speaker.wave.2.fill", text: settings.voiceCommands ? "“SET”" : "ONE NOTE", hint: "Rise and hold")
-            Image(systemName: "chevron.down").foregroundStyle(Theme.onDarkMuted)
-            commandRow(icon: "bolt.fill", text: settings.startSound == .gun ? "BANG" : "BEEP", hint: "Go!", accent: true)
+        VStack(spacing: Theme.Space.sm) {
+            commandRow(icon: "speaker.wave.2.fill", text: "Two rising notes", hint: "On your marks: into your blocks")
+            commandRow(icon: "speaker.wave.2.fill", text: "One note", hint: "Set: rise and hold")
+            commandRow(icon: "bolt.fill", text: settings.startSound == .gun ? "Bang" : "Beep", hint: "Go!", accent: true)
         }
         .padding(.horizontal, Theme.Space.xl)
         .accessibilityElement(children: .combine)
@@ -190,21 +186,23 @@ private struct WalkthroughArt: View {
                 .foregroundStyle(accent ? Theme.white : Theme.orange)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(accent ? Theme.orange : Theme.navyDeep))
-            Text(text).font(Theme.Fonts.displayFixed(24)).foregroundStyle(Theme.white)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Spacer()
-            Text(hint).font(Theme.Fonts.small).foregroundStyle(Theme.onDarkMuted)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(text).font(Theme.Fonts.displayFixed(22)).foregroundStyle(Theme.white)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(hint).font(Theme.Fonts.small).foregroundStyle(Theme.onDarkMuted)
+            }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, Theme.Space.md)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(Theme.navyDeep.opacity(0.6)))
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 26).fill(Theme.navyDeep.opacity(0.6)))
     }
 
     /// A miniature feedback screen.
     private var feedback: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Eyebrow(text: "Next rep", color: Theme.white.opacity(0.85))
+                Eyebrow(text: "Next start", color: Theme.white.opacity(0.85))
                 Text("Bring your hips back and down toward your heels.")
                     .font(Theme.Fonts.heading)
                     .foregroundStyle(Theme.white)
@@ -223,7 +221,7 @@ private struct WalkthroughArt: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
         .padding(Theme.Space.xl)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Example feedback: a cue for the next rep and two scores with next steps.")
+        .accessibilityLabel("Example feedback: a cue for the next start and two scores with next steps.")
     }
 
     private func miniScore(_ kind: FrameKind, _ good: String, _ total: String, _ next: String) -> some View {
@@ -249,7 +247,7 @@ struct SetupGuideSheet: View {
     var body: some View {
         let steps = guideSteps(settingsStore.settings)
         VStack(spacing: 0) {
-            HeaderBand(eyebrow: "How a rep works", lead: "Four", accent: "steps.", titleFont: Theme.Fonts.sheetTitle) {
+            HeaderBand(eyebrow: "How a start works", lead: "Four", accent: "steps.", titleFont: Theme.Fonts.sheetTitle) {
                 DoneButton { dismiss() }
             }
             ScrollView {

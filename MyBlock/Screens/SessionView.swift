@@ -1,5 +1,5 @@
 // The start screen: camera preview, a visible camera switch, an optional tap on the athlete's
-// blocks (so tracking ignores people behind them), one Start button, then large voice-led start
+// blocks (so tracking ignores people behind them), one Start button, then large tone-led start
 // states. The athlete is away from the phone once the countdown runs, so everything they need is
 // heard; the screen only backs it up. When the rep is saved, feedback opens straight away.
 
@@ -22,6 +22,7 @@ struct SessionView: View {
     @State private var didAutoStart = false
     @State private var showGuide = false
     @State private var showSettings = false
+    @State private var showBlocks = false
     @State private var alert: String?
     /// Where the athlete tapped their blocks: on screen (for the marker) and in the video frame.
     @State private var tapMarker: CGPoint?
@@ -85,7 +86,7 @@ struct SessionView: View {
 
             if settings.largeCues || !isActiveStage {
                 StageOverlay(phase: sequence.phase, repIndex: sequence.repIndex, repTotal: sequence.repTotal,
-                             prepTotal: Int(settings.prepSeconds.rounded()), voice: settings.voiceCommands)
+                             prepTotal: Int(settings.prepSeconds.rounded()))
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: sequence.phase)
             } else {
                 VStack {
@@ -132,6 +133,7 @@ struct SessionView: View {
         }
         .sheet(isPresented: $showGuide) { SetupGuideSheet() }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showBlocks) { BlockSetupSheet() }
         .alert("Can't start", isPresented: Binding(isPresent: $alert)) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -152,7 +154,7 @@ struct SessionView: View {
                     soundTest.play(startSound: settings.startSound)
                 }
                 .disabled(soundTest.isPlaying)
-                IconButton(systemName: "questionmark", label: "How a rep works", style: .overlay) { showGuide = true }
+                IconButton(systemName: "questionmark", label: "How a start works", style: .overlay) { showGuide = true }
                 IconButton(systemName: "slider.horizontal.3", label: "Start settings", style: .overlay) { showSettings = true }
             } else {
                 Spacer()
@@ -168,9 +170,8 @@ struct SessionView: View {
                 Button { start() } label: {
                     VStack(spacing: Theme.Space.sm) {
                         RecordDisc(size: 96)
-                        Text(camera.isReady ? "START" : "STARTING CAMERA…")
+                        Text(camera.isReady ? "Start" : "Starting camera…")
                             .font(Theme.Fonts.displayFixed(17, weight: .extraBold))
-                            .tracking(0.6)
                             .foregroundStyle(Theme.white)
                             .shadow(color: .black.opacity(0.5), radius: 3)
                     }
@@ -186,7 +187,7 @@ struct SessionView: View {
             VStack(spacing: Theme.Space.sm) {
                 MBButton(label: "Try again") { start() }
                 if let lastRepID {
-                    MBButton(label: "See feedback for the saved rep", variant: .secondary) { onFinished(lastRepID) }
+                    MBButton(label: "See feedback for the saved start", variant: .secondary) { onFinished(lastRepID) }
                 }
                 MBButton(label: "Back", variant: .onDark, compact: true, action: onExit)
             }
@@ -203,21 +204,11 @@ struct SessionView: View {
     /// Camera switch (always visible and labelled) and the tap-your-blocks prompt.
     private var setupChips: some View {
         VStack(spacing: Theme.Space.sm) {
-            Button { camera.flip() } label: {
-                HStack(spacing: Theme.Space.sm) {
-                    Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 15, weight: .semibold))
-                    Text(camera.position == .back ? "Rear camera" : "Front camera").font(Theme.Fonts.textButton)
-                    Text("·").foregroundStyle(Theme.onDarkMuted)
-                    Text("Switch").font(Theme.Fonts.textButton).foregroundStyle(Theme.orange)
-                }
-                .foregroundStyle(Theme.white)
-                .padding(.horizontal, Theme.Space.lg)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(Theme.navyDeep.opacity(0.85)))
-                .contentShape(Capsule())
+            // Side by side when they fit, stacked on narrow phones; labels never wrap mid-word.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.Space.sm) { cameraChip; blocksChip }
+                VStack(spacing: Theme.Space.sm) { cameraChip; blocksChip }
             }
-            .buttonStyle(PressFade())
-            .accessibilityLabel("Using the \(camera.position == .back ? "rear" : "front") camera. Switch camera.")
 
             Text(cameraNote)
                 .font(Theme.Fonts.small)
@@ -247,9 +238,43 @@ struct SessionView: View {
         }
     }
 
+    private var cameraChip: some View {
+        Button { camera.flip() } label: {
+            HStack(spacing: Theme.Space.sm) {
+                Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 15, weight: .semibold))
+                Text(camera.position == .back ? "Rear camera" : "Front camera").font(Theme.Fonts.textButton).fixedSize()
+                Text("·").foregroundStyle(Theme.onDarkMuted)
+                Text("Switch").font(Theme.Fonts.textButton).foregroundStyle(Theme.orange).fixedSize()
+            }
+            .foregroundStyle(Theme.white)
+            .padding(.horizontal, Theme.Space.lg)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(Theme.navyDeep.opacity(0.85)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressFade())
+        .accessibilityLabel("Using the \(camera.position == .back ? "rear" : "front") camera. Switch camera.")
+    }
+
+    private var blocksChip: some View {
+        Button { showBlocks = true } label: {
+            HStack(spacing: Theme.Space.sm) {
+                Image(systemName: "slider.horizontal.below.rectangle").font(.system(size: 14, weight: .semibold))
+                Text("Blocks \(settings.blocks.short)").font(Theme.Fonts.textButton).fixedSize()
+            }
+            .foregroundStyle(Theme.white)
+            .padding(.horizontal, Theme.Space.lg)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(Theme.navyDeep.opacity(0.85)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressFade())
+        .accessibilityLabel("Block setup: front \(BlockSetup.format(settings.blocks.front)), rear \(BlockSetup.format(settings.blocks.rear)) foot lengths. Edit.")
+    }
+
     private var cameraNote: String {
         camera.position == .back
-            ? "The screen will face away from you, so listen for the voice."
+            ? "The screen will face away from you, so listen for the tones."
             : "Front camera: you can watch the screen, but the rear camera films your start better."
     }
 
@@ -266,15 +291,15 @@ struct SessionView: View {
         soundTest.stop()
         let sessionID = sessionID
         let hint = subjectHint
+        let blocks = settings.blocks
         sequence.start(settings: settings, onRecorded: { recorded in
             var rep = try RepStore.shared.add(
                 videoAt: recorded.url, sessionID: sessionID, origin: .recorded, gunTime: recorded.gunTime,
                 gunTimeUncertainty: recorded.gunTimeUncertainty, holdSeconds: recorded.holdSeconds
             )
-            if let hint {
-                rep.subjectHint = hint
-                try? RepStore.shared.update(rep)
-            }
+            rep.subjectHint = hint
+            rep.blockSetup = blocks
+            try? RepStore.shared.update(rep)
             lastRepID = rep.id
             // Start the form check now, so feedback is (nearly) ready when it opens.
             let id = rep.id
@@ -299,7 +324,6 @@ private struct StageOverlay: View {
     let repTotal: Int
     /// Length of the get-ready countdown, for its progress ring.
     var prepTotal = 7
-    var voice = true
 
     var body: some View {
         GeometryReader { geo in
@@ -308,7 +332,7 @@ private struct StageOverlay: View {
                 if let tint { tint.ignoresSafeArea() }
                 VStack(spacing: Theme.Space.md) {
                     if repTotal > 1, phase != .idle {
-                        Text("Rep \(repIndex) of \(repTotal)")
+                        Text("Start \(repIndex) of \(repTotal)")
                             .font(Theme.Fonts.smallBold)
                             .foregroundStyle(ink.opacity(0.85))
                     }
@@ -355,14 +379,14 @@ private struct StageOverlay: View {
             }
             .frame(width: big * 2.1, height: big * 2.1)
             caption("This is not the start")
-            Text(voice ? "Next: “On your marks”, then “Set”, then the gun" : "Next: two notes, one note, then the gun")
+            Text("Next: two rising notes (marks), one note (set), then the gun")
                 .font(Theme.Fonts.body)
                 .foregroundStyle(Theme.onDarkMuted)
                 .multilineTextAlignment(.center)
         case let .resting(remaining):
             stageTitle("Rest", size: big * 0.42)
             countdown(remaining, size: big * 1.6)
-            caption("The next rep starts by itself")
+            caption("The next one begins by itself")
         case .marks:
             stageTitle("On your\nmarks", size: big * 0.62)
         case .set:
@@ -410,7 +434,7 @@ private struct StageOverlay: View {
     }
 
     private func stageTitle(_ text: String, size: CGFloat) -> some View {
-        Text(text.uppercased())
+        Text(text)
             .font(Theme.Fonts.displayFixed(size))
             .foregroundStyle(ink)
             .multilineTextAlignment(.center)
@@ -442,7 +466,6 @@ private struct CompactStage: View {
         if let text {
             Text(text)
                 .font(Theme.Fonts.sectionTitle)
-                .textCase(.uppercase)
                 .foregroundStyle(Theme.white)
                 .padding(.horizontal, Theme.Space.lg)
                 .padding(.vertical, Theme.Space.sm)

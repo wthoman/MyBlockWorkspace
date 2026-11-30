@@ -12,14 +12,14 @@ struct ResultsView: View {
     let onHome: () -> Void
 
     @ObservedObject private var store = RepStore.shared
-    @State private var active: FrameKind = .set
     @State private var images: [FrameKind: UIImage] = [:]
     @State private var note = ""
     @State private var confirmDelete = false
     @State private var showAbout = false
     @State private var analysisError: String?
+    @State private var showSettings = false
+    @State private var showBlocks = false
     @FocusState private var noteFocused: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if let rep = store.rep(repID) {
@@ -42,7 +42,7 @@ struct ResultsView: View {
             VStack(alignment: .leading, spacing: Theme.Space.md) {
                 Eyebrow(text: "Your feedback", color: Theme.white.opacity(0.85))
                 if let analysisError {
-                    Text("Couldn't check this rep").font(Theme.Fonts.cue).foregroundStyle(Theme.white)
+                    Text("Couldn't check this start").font(Theme.Fonts.cue).foregroundStyle(Theme.white)
                     Text(analysisError).font(Theme.Fonts.body).foregroundStyle(Theme.white.opacity(0.9))
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -71,7 +71,7 @@ struct ResultsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(alignment: .top) {
             VStack(spacing: 0) {
-                Theme.header.frame(height: 110)
+                Theme.canvas.frame(height: 110)
                 Theme.canvas
             }
             .ignoresSafeArea()
@@ -89,22 +89,22 @@ struct ResultsView: View {
         }
     }
 
-    /// Navy strip: home and the rep's time.
+    /// White top bar, as in the mockup: back home and the rep's time.
     private func topStrip(_ rep: Rep) -> some View {
         HStack {
-            IconButton(systemName: "chevron.left", label: "Home", style: .overlay, action: onHome)
+            IconButton(systemName: "chevron.left", label: "Home", action: onHome)
                 .padding(.leading, -Theme.Space.md)
-            Text("FEEDBACK")
-                .font(Theme.Fonts.sectionTitle)
-                .foregroundStyle(Theme.white)
-                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Theme.Space.sm)
-            Text(rep.date.repLabel).font(Theme.Fonts.smallBold).foregroundStyle(Theme.onDarkMuted)
+            Text(rep.date.repLabel).font(Theme.Fonts.smallBold).foregroundStyle(Theme.textMuted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+            IconButton(systemName: "slider.horizontal.3", label: "Settings") { showSettings = true }
+                .padding(.trailing, -Theme.Space.md)
         }
         .padding(.horizontal, Theme.Space.gutter)
-        .background(Theme.header)
+        .background(Theme.canvas)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Feedback")
     }
 
     private func content(_ rep: Rep) -> some View {
@@ -112,15 +112,17 @@ struct ResultsView: View {
         let clearanceMetrics = rep.frames[.clearance]?.metrics
         let cue = Coaching.mainCue(set: setMetrics, clearance: clearanceMetrics)
 
-        return ScrollView {
+        return ScrollViewReader { proxy in
+        ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 topStrip(rep)
 
                 // One thing to work on: the orange band.
-                VStack(alignment: .leading, spacing: Theme.Space.sm) {
-                    Eyebrow(text: "Next rep", color: Theme.white.opacity(0.85))
+                VStack(alignment: .leading, spacing: Theme.Space.md) {
+                    Eyebrow(text: "Next start", color: Theme.white.opacity(0.85))
                     Text(cue.text)
                         .font(Theme.Fonts.cue)
+                        .lineSpacing(3)
                         .foregroundStyle(Theme.white)
                         .fixedSize(horizontal: false, vertical: true)
                     if let kind = cue.kind {
@@ -128,33 +130,12 @@ struct ResultsView: View {
                     }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
-                .padding(.vertical, Theme.Space.xl)
+                .padding(.vertical, Theme.Space.xxl)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.orange)
                 .accessibilityElement(children: .combine)
 
-                // Set position and clearance, separately: side by side, or stacked at the largest text sizes
-                // so labels like "Block clearance" never break mid-word.
-                let stacked = typeSize.isAccessibilitySize
-                let tiles = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                                    : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
-                tiles {
-                    ForEach(FrameKind.allCases) { kind in
-                        SummaryTile(kind: kind, metrics: rep.frames[kind]?.metrics ?? [], selected: active == kind,
-                                    stacked: stacked) {
-                            active = kind
-                        }
-                        if kind == .set {
-                            if stacked { Rule() } else { Rectangle().fill(Theme.hairline).frame(width: 1) }
-                        }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.top, Theme.Space.lg)
-                .background(Theme.card)
-
-                VStack(alignment: .leading, spacing: Theme.Space.xl) {
+                VStack(alignment: .leading, spacing: Theme.Space.xxl) {
                     if rep.source == .imported {
                         Label("Imported clip: MyBlock guessed which frames to check. Watch the video to adjust them.",
                               systemImage: "info.circle")
@@ -162,7 +143,14 @@ struct ResultsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    frameDetail(rep, kind: active)
+                    // Both parts of the start, one after the other: nothing hidden behind a tap.
+                    ForEach(FrameKind.allCases) { kind in
+                        section(rep, kind: kind)
+                            .id("section-\(kind.rawValue)")
+                    }
+
+                    blocksCard(rep)
+                        .id("blocks")
 
                     aboutSection(rep)
 
@@ -180,7 +168,7 @@ struct ResultsView: View {
                             .buttonStyle(PressFade())
                             Rule()
                             Button { confirmDelete = true } label: {
-                                quietRow("Delete this rep", icon: "trash", color: Theme.gradeOff)
+                                quietRow("Delete this start", icon: "trash", color: Theme.gradeOff)
                             }
                             .buttonStyle(PressFade())
                             Rule()
@@ -195,25 +183,37 @@ struct ResultsView: View {
                     }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
-                .padding(.top, Theme.Space.xl)
+                .padding(.top, Theme.Space.xxl)
             }
-            .padding(.bottom, Theme.Space.xxl)
+            .padding(.bottom, Theme.Space.xxxl)
             .frame(maxWidth: 600)
             .frame(maxWidth: .infinity)
         }
         .background(alignment: .top) {
             // Navy behind the status bar and any top overscroll.
             VStack(spacing: 0) {
-                Theme.header.frame(height: 110)
+                Theme.canvas.frame(height: 110)
                 Theme.canvas
             }
             .ignoresSafeArea()
+        }
+        #if DEBUG
+        // Screenshot helper: `-debugScrollBlocks YES` scrolls to the blocks card.
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "debugScrollBlocks") { proxy.scrollTo("blocks", anchor: .top) }
+            if let target = UserDefaults.standard.string(forKey: "debugScrollFeedback") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(target, anchor: .top) }
+            }
+        }
+        #endif
         }
         .scrollDismissesKeyboard(.interactively)
         .lightPage()
         .task(id: rep.frames.map { "\($0.key.rawValue)\($0.value.time)" }.sorted().joined()) { await loadImages(rep) }
         .onAppear { note = rep.note }
-        .confirmationDialog("Delete this rep?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showBlocks) { BlockSetupSheet() }
+        .confirmationDialog("Delete this start?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 store.delete(rep.id)
                 onHome()
@@ -234,51 +234,136 @@ struct ResultsView: View {
         .contentShape(Rectangle())
     }
 
-    // MARK: Frame detail
+    // MARK: Blocks
 
-    @ViewBuilder private func frameDetail(_ rep: Rep, kind: FrameKind) -> some View {
+    /// The block setup this start was recorded with, and a way to change it for the next one.
+    private func blocksCard(_ rep: Rep) -> some View {
+        let current = SettingsStore.shared.settings.blocks
+        let used = rep.blockSetup
+        return VStack(alignment: .leading, spacing: Theme.Space.md) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Your blocks").font(Theme.Fonts.heading).foregroundStyle(Theme.text)
+                Spacer()
+                Text("foot lengths from the line").font(Theme.Fonts.small).foregroundStyle(Theme.textMuted)
+            }
+            if let used {
+                BlockDiagram(blocks: used)
+                HStack(spacing: Theme.Space.xl) {
+                    blockValue("Front", used.front, color: Theme.orange)
+                    blockValue("Rear", used.rear, color: Theme.blue)
+                    Spacer()
+                }
+                if used != current {
+                    Text("Your blocks are set to \(current.short) now.").font(Theme.Fonts.small).foregroundStyle(Theme.textMuted)
+                }
+            } else {
+                Text("This start was recorded before block setup was saved. Set your blocks so the next start keeps a record.")
+                    .textStyle(.small)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            MBButton(label: "Change for next start", variant: .secondary, compact: true, icon: "slider.horizontal.below.rectangle") {
+                showBlocks = true
+            }
+        }
+        .card(padding: Theme.Space.xl)
+    }
+
+    private func blockValue(_ label: String, _ value: Double, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(Theme.Fonts.smallBold).foregroundStyle(color)
+            Text(BlockSetup.format(value)).font(Theme.Fonts.number).foregroundStyle(Theme.text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Sections
+
+    /// One part of the start as a single card: the score, a breakdown bar, the frame, the next step,
+    /// then each measurement against its recommended range.
+    @ViewBuilder private func section(_ rep: Rep, kind: FrameKind) -> some View {
         if let frame = rep.frames[kind] {
             let metrics = frame.metrics
             let summary = FrameSummary(metrics: metrics)
-            VStack(alignment: .leading, spacing: Theme.Space.md) {
-                ZStack {
-                    if let image = images[kind] {
-                        Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
-                            .overlay {
-                                if let pose = frame.pose { SkeletonOverlay(pose: pose, metrics: metrics) }
-                            }
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Theme.Space.lg) {
+                    HStack(alignment: .firstTextBaseline) {
+                        HStack(spacing: Theme.Space.sm) {
+                            KeyDot(color: Theme.color(for: kind), size: 10)
+                            Text(kind.title).font(Theme.Fonts.sectionTitle).foregroundStyle(Theme.text)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        Spacer(minLength: Theme.Space.sm)
+                        if summary.canAssess {
+                            (Text("\(summary.inRange)").font(Theme.Fonts.number).foregroundColor(Theme.text)
+                                + Text(" of \(summary.assessed) in range").font(Theme.Fonts.small).foregroundColor(Theme.textMuted))
+                                .fixedSize()
+                        }
+                    }
+                    if summary.canAssess {
+                        BreakdownBar(metrics: metrics)
                     } else {
-                        Theme.header.aspectRatio(16 / 9, contentMode: .fit)
-                        ProgressView().tint(Theme.white)
+                        Text("Couldn't measure this frame. Film side-on with your whole body in view.")
+                            .textStyle(.small)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    frameImage(frame, kind: kind, metrics: metrics)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Coaching.frameCaption(kind: kind, time: frame.time, gunTime: rep.gunTime, adjusted: frame.adjusted))
+                            .textStyle(.small)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let note = summary.confidenceNote {
+                            Label(note, systemImage: "eye.slash").textStyle(.small)
+                        }
+                    }
+
+                    if summary.canAssess {
+                        HStack(alignment: .top, spacing: Theme.Space.md) {
+                            Image(systemName: "arrow.forward.circle.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(Theme.color(for: kind))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Next step").font(Theme.Fonts.smallBold).foregroundStyle(Theme.textMuted)
+                                Text(Coaching.nextStep(for: metrics))
+                                    .font(Theme.Fonts.heading).foregroundStyle(Theme.text)
+                                    .lineSpacing(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(Theme.Space.lg)
+                        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
+                        .accessibilityElement(children: .combine)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .background(Theme.navyDeep)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
-                .accessibilityLabel("\(kind.title) frame with detected skeleton")
+                .padding(Theme.Space.card)
 
-                Text(Coaching.frameCaption(kind: kind, time: frame.time, gunTime: rep.gunTime, adjusted: frame.adjusted))
-                    .textStyle(.small)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let note = summary.confidenceNote {
-                    Label(note, systemImage: "eye.slash").textStyle(.small)
+                ForEach(metrics) { metric in
+                    Rule().padding(.horizontal, Theme.Space.card)
+                    MetricRow(metric: metric).padding(.horizontal, Theme.Space.card)
                 }
-
-                SectionHeading(title: "What we measured")
-                    .padding(.top, Theme.Space.md)
-                VStack(spacing: 0) {
-                    ForEach(Array(metrics.enumerated()), id: \.element.id) { index, metric in
-                        if index > 0 { Rule() }
-                        MetricRow(metric: metric)
-                    }
-                }
-                .padding(.horizontal, Theme.Space.lg)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
             }
-        } else {
-            Text("This rep hasn't been analysed yet. Go back to the video to run the check.")
-                .textStyle(.body)
+            .padding(.bottom, Theme.Space.sm)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         }
+    }
+
+    private func frameImage(_ frame: RepFrame, kind: FrameKind, metrics: [MetricResult]) -> some View {
+        ZStack {
+            if let image = images[kind] {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+                    .overlay {
+                        if let pose = frame.pose { SkeletonOverlay(pose: pose, metrics: metrics) }
+                    }
+            } else {
+                Theme.panel.aspectRatio(16 / 9, contentMode: .fit)
+                ProgressView().tint(Theme.white)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(Theme.panel)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+        .accessibilityLabel("\(kind.title) frame with detected skeleton")
     }
 
     // MARK: About
@@ -346,64 +431,17 @@ struct ResultsView: View {
     }
 }
 
-/// One of the two scores, set as a big italic numeral. The chosen one gets a bar in its color.
-private struct SummaryTile: View {
-    let kind: FrameKind
-    let metrics: [MetricResult]
-    let selected: Bool
-    /// Full width, one above the other (largest text sizes).
-    var stacked = false
-    let action: () -> Void
-
-    var body: some View {
-        let summary = FrameSummary(metrics: metrics)
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Eyebrow(text: kind.title, dot: Theme.color(for: kind))
-                if summary.canAssess {
-                    HStack(alignment: .firstTextBaseline, spacing: 1) {
-                        Text("\(summary.inRange)").font(Theme.Fonts.bigNumber)
-                        Text("/\(summary.assessed)").font(Theme.Fonts.numberSuffix).foregroundStyle(Theme.textMuted)
-                    }
-                    .foregroundStyle(Theme.text)
-                    Text("checks look good").textStyle(.small)
-                } else {
-                    Text("Couldn't measure").font(Theme.Fonts.heading).foregroundStyle(Theme.text)
-                        .padding(.vertical, Theme.Space.md)
-                }
-                // What to do with the number, in plain words.
-                VStack(alignment: .leading, spacing: 2) {
-                    Eyebrow(text: "Next step", color: Theme.color(for: kind))
-                    Text(Coaching.nextStep(for: metrics))
-                        .font(Theme.Fonts.smallBold)
-                        .foregroundStyle(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, Theme.Space.sm)
-                Spacer(minLength: 0)
-                Rectangle().fill(selected ? Theme.color(for: kind) : .clear).frame(height: 3).padding(.top, Theme.Space.md)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, stacked || kind == .set ? 0 : Theme.Space.lg)
-            .padding(.trailing, !stacked && kind == .set ? Theme.Space.lg : 0)
-            .padding(.top, stacked && kind == .clearance ? Theme.Space.lg : 0)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressFade())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(kind.title): \(summary.canAssess ? "\(summary.inRange) of \(summary.assessed) checks look good" : "unable to assess"). Next step: \(Coaching.nextStep(for: metrics))")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
+/// One measurement: name and value, where it sits against the recommended range, and (only when it
+/// needs attention) what to do about it.
 private struct MetricRow: View {
     let metric: MetricResult
+    private static let iconWidth: CGFloat = 22
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            // The icon sits on the label's baseline, not above it.
+        let spec = Scoring.spec(for: metric.id)
+        VStack(alignment: .leading, spacing: Theme.Space.sm) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.md) {
-                Image(systemName: icon)
+                Image(systemName: metric.grade.icon)
                     .foregroundStyle(metric.grade.color)
                     .font(.system(size: 18, weight: .bold))
                     .frame(width: Self.iconWidth)
@@ -412,57 +450,28 @@ private struct MetricRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Theme.Space.sm)
                 if let value = metric.value {
-                    Text("\(value)°").font(Theme.Fonts.number).foregroundStyle(Theme.text).monospacedDigit()
+                    Text("\(value)°").font(Theme.Fonts.number).foregroundStyle(Theme.text)
                 } else {
-                    Text("Couldn't measure").font(Theme.Fonts.smallBold).foregroundStyle(Theme.textMuted)
+                    Text("Not measured").font(Theme.Fonts.smallBold).foregroundStyle(Theme.textMuted)
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                (Text(statusWord).foregroundColor(metric.grade.color)
-                    + Text(" · Coaches aim for \(metric.target)").foregroundColor(Theme.textMuted))
-                    .font(Theme.Fonts.smallBold)
+            VStack(alignment: .leading, spacing: Theme.Space.sm) {
+                if let spec, metric.value != nil {
+                    RangeBar(value: metric.value.map(Double.init), green: spec.green, yellow: spec.yellow, grade: metric.grade)
+                }
+                (Text(metric.grade.word).font(Theme.Fonts.smallBold).foregroundColor(Theme.text)
+                    + Text("  ·  Coaches aim for \(metric.target)").font(Theme.Fonts.small).foregroundColor(Theme.textMuted))
                     .fixedSize(horizontal: false, vertical: true)
-                if metric.isAssessed || !metric.cue.isEmpty {
-                    Text(metric.cue).textStyle(.body).padding(.top, Theme.Space.xs)
+                if metric.grade == .yellow || metric.grade == .red || metric.grade == .unknown {
+                    Text(metric.cue).textStyle(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.leading, Self.iconWidth + Theme.Space.md)
         }
-        .padding(.vertical, Theme.Space.md)
+        .padding(.vertical, Theme.Space.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(metric.label), \(metric.value.map { "\($0) degrees" } ?? "couldn't measure"), \(gradeWord). Coaches aim for \(metric.target). \(metric.cue)")
-    }
-
-    private static let iconWidth: CGFloat = 22
-
-    /// One plain word for the grade, beside the target.
-    private var statusWord: String {
-        switch metric.grade {
-        case .green: "Looks good"
-        case .yellow: "Close"
-        case .red: "Needs work"
-        case .unknown: "Not measured"
-        }
-    }
-
-    /// Shape differs by grade so the result doesn't rely on color alone.
-    private var icon: String {
-        switch metric.grade {
-        case .green: "checkmark.circle.fill"
-        case .yellow: "minus.circle.fill"
-        case .red: "exclamationmark.circle.fill"
-        case .unknown: "questionmark.circle"
-        }
-    }
-
-    private var gradeWord: String {
-        switch metric.grade {
-        case .green: "in guide range"
-        case .yellow: "near guide range"
-        case .red: "outside guide range"
-        case .unknown: "not measured"
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(metric.label), \(metric.value.map { "\($0) degrees" } ?? "not measured"), \(metric.grade.word). Coaches aim for \(metric.target). \(metric.grade == .green ? "" : metric.cue)")
     }
 }

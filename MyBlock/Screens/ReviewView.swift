@@ -223,6 +223,7 @@ struct ReviewView: View {
     let onResults: (UUID) -> Void
     let onTryAgain: (UUID) -> Void
     @StateObject private var model: ReviewModel
+    @State private var showSettings = false
 
     init(repID: UUID, onResults: @escaping (UUID) -> Void, onTryAgain: @escaping (UUID) -> Void) {
         self.onResults = onResults
@@ -255,6 +256,7 @@ struct ReviewView: View {
         }
         .lightPage()
         .sensoryFeedback(.success, trigger: model.savedCount)
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .task { await model.load() }
         .onDisappear { model.tearDown() }
         .alert("Something went wrong", isPresented: Binding(isPresent: $model.errorMessage)) {
@@ -271,12 +273,14 @@ struct ReviewView: View {
             HStack {
                 IconButton(systemName: "chevron.left", label: "Back to feedback", style: .overlay) { onResults(model.repID) }
                     .padding(.leading, -Theme.Space.md)
-                Text("VIDEO")
+                Text("Video")
                     .font(Theme.Fonts.sectionTitle)
                     .foregroundStyle(Theme.white)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(model.rep.date.repLabel).font(Theme.Fonts.smallBold).foregroundStyle(Theme.onDarkMuted)
+                IconButton(systemName: "slider.horizontal.3", label: "Settings", style: .overlay) { showSettings = true }
+                    .padding(.trailing, -Theme.Space.md)
             }
             .padding(.horizontal, Theme.Space.gutter)
             .background(Theme.header)
@@ -421,7 +425,7 @@ struct ReviewView: View {
         VStack(alignment: .leading, spacing: Theme.Space.md) {
             HStack(spacing: Theme.Space.md) {
                 MarkerGlyph(kind: kind, size: 30)
-                Text("Adjust \(kind.title.lowercased())".uppercased()).font(Theme.Fonts.sectionTitle).foregroundStyle(Theme.text)
+                Text("Adjust \(kind.title.lowercased())").font(Theme.Fonts.sectionTitle).foregroundStyle(Theme.text)
             }
             Text(kind == .set
                  ? "Step to the last still frame in set, just before you move."

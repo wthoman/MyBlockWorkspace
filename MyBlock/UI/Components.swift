@@ -56,9 +56,8 @@ struct ButtonLabel: View {
     var body: some View {
         HStack(spacing: Theme.Space.sm) {
             if let icon { Image(systemName: icon).font(.system(size: 15, weight: .bold)) }
-            Text(label.uppercased())
+            Text(label)
                 .font(Theme.Fonts.button)
-                .tracking(0.3)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             if let arrow { Image(systemName: arrow).font(.system(size: 15, weight: .bold)) }
@@ -134,7 +133,7 @@ struct IconButton: View {
                 .foregroundStyle(style == .plain ? Theme.text : Theme.onDark)
                 .shadow(color: style == .overlay ? .black.opacity(0.45) : .clear, radius: 3)
                 .frame(width: 36, height: 36)
-                .background { if style == .disc { Circle().fill(Theme.navyRaised) } }
+                .background { if style == .disc { Circle().fill(Theme.white.opacity(0.16)) } }
                 .frame(width: Theme.minTouch, height: Theme.minTouch)
                 .contentShape(Rectangle())
         }
@@ -159,7 +158,7 @@ struct LaneBadge: View {
     }
 }
 
-/// Small tracked uppercase label above a group of content ("REP LOG", "SET POSITION").
+/// Small sentence-case label above a group of content ("Start log", "Set position").
 struct Eyebrow: View {
     let text: String
     var color: Color = Theme.textMuted
@@ -169,15 +168,14 @@ struct Eyebrow: View {
     var body: some View {
         HStack(spacing: 6) {
             if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
-            Text(text.uppercased())
+            Text(text)
                 .font(Theme.Fonts.eyebrow)
-                .tracking(1.1)
                 .foregroundStyle(color)
         }
     }
 }
 
-/// A headline in condensed italic caps with its last part in orange: "YOUR **REPS.**"
+/// A headline in condensed italic with its last part in orange: "Your **starts.**"
 struct TwoToneTitle: View {
     let lead: String
     let accent: String
@@ -185,8 +183,8 @@ struct TwoToneTitle: View {
     var color: Color = Theme.white
 
     var body: some View {
-        (Text(lead.uppercased() + (lead.isEmpty ? "" : " ")).foregroundColor(color)
-            + Text(accent.uppercased()).foregroundColor(Theme.orange))
+        (Text(lead + (lead.isEmpty ? "" : " ")).foregroundColor(color)
+            + Text(accent).foregroundColor(Theme.orange))
             .font(font)
             .lineLimit(2)
             .minimumScaleFactor(0.6)
@@ -205,8 +203,8 @@ struct HeaderBand<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
                 if let eyebrow { Eyebrow(text: eyebrow, color: Theme.onDark) }
                 Spacer()
                 trailing()
@@ -222,7 +220,7 @@ struct HeaderBand<Trailing: View>: View {
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.top, Theme.Space.lg)
-        .padding(.bottom, Theme.Space.lg)
+        .padding(.bottom, Theme.Space.xl)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.header.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.orange).frame(height: 3) }
@@ -243,13 +241,14 @@ struct DoneButton: View {
         Button("Done", action: action)
             .font(Theme.Fonts.textButton)
             .foregroundStyle(Theme.white)
-            .frame(minWidth: Theme.minTouch, minHeight: 32)
+            .frame(minWidth: Theme.minTouch, alignment: .trailing)
+            .contentShape(Rectangle().inset(by: -12))
     }
 }
 
 /// White rounded card on the grey page.
 struct CardStyle: ViewModifier {
-    var padding: CGFloat = Theme.Space.lg
+    var padding: CGFloat = Theme.Space.card
     func body(content: Content) -> some View {
         content
             .padding(padding)
@@ -259,18 +258,18 @@ struct CardStyle: ViewModifier {
 }
 
 extension View {
-    func card(padding: CGFloat = Theme.Space.lg) -> some View { modifier(CardStyle(padding: padding)) }
+    func card(padding: CGFloat = Theme.Space.card) -> some View { modifier(CardStyle(padding: padding)) }
 }
 
-/// Section title in condensed italic caps with an optional count on the right, over a navy rule.
+/// Section title in condensed italic with an optional count on the right, over a navy rule.
 struct SectionHeading: View {
     let title: String
     var trailing: String?
 
     var body: some View {
-        VStack(spacing: Theme.Space.sm) {
+        VStack(spacing: Theme.Space.md) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title.uppercased())
+                Text(title)
                     .font(Theme.Fonts.sectionTitle)
                     .foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
@@ -313,18 +312,18 @@ struct StepperRow: View {
 
             HStack(spacing: 0) {
                 key("minus") { set(value - step) }.disabled(value <= min)
-                HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(formatted).font(Theme.Fonts.number).foregroundStyle(Theme.text).monospacedDigit()
-                    if !unit.isEmpty { Text(unit).font(Theme.Fonts.smallBold).foregroundStyle(Theme.textMuted) }
-                }
+                (Text(formatted).font(Theme.Fonts.number).foregroundColor(Theme.text)
+                    + Text(unit.isEmpty ? "" : " \(unit)").font(Theme.Fonts.display(18, relativeTo: .body, weight: .extraBold))
+                        .foregroundColor(Theme.textMuted))
+                    .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(width: 56)
+                .frame(width: 64)
                 key("plus") { set(value + step) }.disabled(value >= max)
             }
             .fixedSize()
         }
-        .padding(.vertical, Theme.Space.md)
+        .padding(.vertical, 14)
         .sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -365,4 +364,25 @@ extension Binding where Value == Bool {
     init<T>(isPresent optional: Binding<T?>) {
         self.init(get: { optional.wrappedValue != nil }, set: { if !$0 { optional.wrappedValue = nil } })
     }
+}
+
+/// Swipe right from the left edge to go back, like a navigation stack. Runs alongside scrolling.
+struct EdgeSwipeBack: ViewModifier {
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(
+            DragGesture(minimumDistance: 20, coordinateSpace: .global)
+                .onEnded { value in
+                    guard value.startLocation.x < 44,
+                          value.translation.width > 80,
+                          abs(value.translation.height) < abs(value.translation.width) else { return }
+                    action()
+                }
+        )
+    }
+}
+
+extension View {
+    func edgeSwipeBack(_ action: @escaping () -> Void) -> some View { modifier(EdgeSwipeBack(action: action)) }
 }

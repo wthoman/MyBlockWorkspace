@@ -19,9 +19,9 @@ struct FrameSummary: Equatable {
     /// Some measurements could be taken, but not all.
     var isPartial: Bool { assessed > 0 && assessed < total }
 
-    /// "4 of 6 checks look good", or "Couldn't measure".
+    /// "4 of 6 in guide range", or "Couldn't measure".
     var headline: String {
-        canAssess ? "\(inRange) of \(assessed) checks look good" : "Couldn't measure"
+        canAssess ? "\(inRange) of \(assessed) in guide range" : "Couldn't measure"
     }
 
     /// Short line about analysis confidence, nil when everything was measured.

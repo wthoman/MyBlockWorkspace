@@ -1,15 +1,18 @@
-// Backdrop and marks shared by the dark screens: the night-stadium background, the round
-// record button on the camera screen, and the wordmark. All drawn in code.
+// Pieces of the dark poster screens: the night-stadium background, the hero photo, the round
+// record button and the wordmark.
 
 import SwiftUI
 
 /// Night-stadium background: deep navy with soft blue light.
 struct StadiumBackdrop: View {
+    /// Bright stadium lights at the top right, as on the Train poster.
+    var flares = false
+
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
             ctx.fill(Path(CGRect(origin: .zero, size: size)),
-                     with: .linearGradient(Gradient(colors: [Color(hex: 0x0E1E47), Theme.navyDeep, Color(hex: 0x050C22)]),
+                     with: .linearGradient(Gradient(colors: [Color(hex: 0x061A39), Theme.navyDeep, Color(hex: 0x040F24)]),
                                            startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
 
             // Soft blue pool of light behind the headline.
@@ -28,9 +31,49 @@ struct StadiumBackdrop: View {
                          with: .radialGradient(Gradient(colors: [Color(hex: 0x6E9BE8, opacity: 0.16), .clear]),
                                                center: c, startRadius: 0, endRadius: r))
             }
+
+            // Floodlights: a hot core, a white glow and a wide blue bloom. Kept below the status bar.
+            if flares {
+                let lights: [(x: CGFloat, y: CGFloat, scale: CGFloat)] = [(0.97, 0.16, 1.0), (0.84, 0.205, 0.6), (0.62, 0.24, 0.35)]
+                let bloom = Gradient(colors: [Color(hex: 0x6E9BE8, opacity: 0.28), .clear])
+                let glow = Gradient(colors: [Color.white.opacity(0.75), Color.white.opacity(0.15), .clear])
+                let core = Gradient(colors: [Color.white, Color.white.opacity(0.9), .clear])
+                for light in lights {
+                    let c = CGPoint(x: w * light.x, y: h * light.y)
+                    let layers: [(radius: CGFloat, gradient: Gradient)] = [
+                        (w * 0.5 * light.scale, bloom), (w * 0.12 * light.scale, glow), (w * 0.025 * light.scale, core),
+                    ]
+                    for layer in layers {
+                        let rect = CGRect(x: c.x - layer.radius, y: c.y - layer.radius, width: layer.radius * 2, height: layer.radius * 2)
+                        ctx.fill(Path(ellipseIn: rect),
+                                 with: .radialGradient(layer.gradient, center: c, startRadius: 0, endRadius: layer.radius))
+                    }
+                }
+            }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+}
+
+/// Real athlete photo behind the Train headline, as in the mockup. Graded cool and dark with faded
+/// edges, baked into the `HeroAthlete` asset (source: Pexels photo 3764011, Pexels License). No
+/// recolouring: the athlete's own red singlet sits naturally next to the orange.
+struct HeroPhoto: View {
+    static let available = UIImage(named: "HeroAthlete") != nil
+
+    var body: some View {
+        if let image = UIImage(named: "HeroAthlete") {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .clipped()
+                // Fade out over the lower part of whatever area it's given, so a crop never leaves a hard edge.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
+                                             .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -57,11 +100,11 @@ struct RecordDisc: View {
     }
 }
 
-/// The MYBLOCK wordmark: "MY" white, "BLOCK" orange.
+/// The MyBlock wordmark: "My" white, "Block" orange.
 struct Wordmark: View {
     var size: CGFloat = 24
     var body: some View {
-        (Text("MY").foregroundColor(Theme.white) + Text("BLOCK").foregroundColor(Theme.orange))
+        (Text("My").foregroundColor(Theme.white) + Text("Block").foregroundColor(Theme.orange))
             .font(Theme.Fonts.displayFixed(size))
             .accessibilityLabel("MyBlock")
             .accessibilityAddTraits(.isHeader)
